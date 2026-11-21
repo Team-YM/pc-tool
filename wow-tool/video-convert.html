@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>视频转格式</title>
+    <link rel="icon" type="image/png" href="../favicon.png">
+    <meta name="description" content="免费 HEVC / H.265 转 H.264 工具，输出 Windows 兼容 MP4，支持 WebM、MOV、MKV、AVI，纯浏览器本地处理。">
+    <link rel="stylesheet" href="../tool/common.css">
+    <meta property="og:title" content="视频转格式 | PC-TOOL">
+    <meta property="og:description" content="免费在线工具集合——图片转换、视频压缩、音频转格式、图片抠图……每一个功能都为效率而生，完全免费，为人民服务！">
+    <meta property="og:image" content="https://www.pc-tool.cn/avatar.jpg">
+    <meta property="og:url" content="https://www.pc-tool.cn/tool/video-convert.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PC-TOOL">
+    <meta property="og:locale" content="zh_CN">
+    <style>
+        #videoInput {
+            display: none;
+        }
+
+        .preview-video {
+            width: 100%;
+            max-height: 320px;
+            border-radius: 8px;
+            display: none;
+            margin: 16px auto 10px;
+            background: #000;
+            object-fit: contain;
+        }
+
+        .option-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin: 14px 0;
+            flex-wrap: wrap;
+        }
+
+        .option-row label {
+            color: #a1a1aa;
+            font-size: 14px;
+        }
+
+        .option-row input[type="range"] {
+            width: 140px;
+        }
+
+        .option-row span {
+            color: #e4e4e7;
+            font-size: 14px;
+            min-width: 46px;
+            text-align: left;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+            margin: 18px 0 8px;
+            display: none;
+            overflow: hidden;
+        }
+
+        .progress-bar .fill {
+            height: 100%;
+            background: linear-gradient(90deg, #818cf8, #34d399);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.2s linear;
+        }
+
+        .hint-box {
+            margin-top: 18px;
+            padding: 14px 16px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: #a1a1aa;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .hint-box strong {
+            color: #e4e4e7;
+        }
+    </style>
+</head>
+<body>
+<canvas id="bg-canvas" class="bg-canvas"></canvas>
+
+    <a href="../home.html" class="back-link">← 返回转换工具首页</a>
+
+    <div class="container">
+        <h1>视频转格式</h1>
+        <p>支持 HEVC / H.265 转 H.264，让 HEVC 视频转成 Windows 兼容的 MP4，纯浏览器端处理</p>
+
+        <div class="upload-area" id="uploadArea">
+            <p>点击或拖拽上传视频</p>
+            <input type="file" id="videoInput" accept="video/*,.mkv,.avi,.mov,.ts,.m2ts,.flv,.mpeg,.mpg,.3gp,.hevc,.h265,.h264">
+        </div>
+
+        <div id="videoInfo" style="text-align:center; margin:15px 0; display:none;">
+            <p id="fileName" style="color:#e4e4e7;"></p>
+        </div>
+
+        <video id="previewVideo" class="preview-video" controls></video>
+
+        <div class="option-row">
+            <label>输出分辨率:</label>
+            <select class="format-select" id="resolutionSelect">
+                <option value="original">原始分辨率</option>
+                <option value="1080p">1080p (1920x1080)</option>
+                <option value="720p" selected>720p (1280x720)</option>
+                <option value="480p">480p (854x480)</option>
+                <option value="360p">360p (640x360)</option>
+            </select>
+        </div>
+
+        <div class="option-row">
+            <label>质量:</label>
+            <input type="range" id="qualityRange" min="1" max="10" value="7" step="1">
+            <span id="qualityVal">70%</span>
+        </div>
+
+        <div style="text-align:center;">
+            <select class="format-select" id="outputFormat">
+                <option value="mp4" selected>MP4 (H.264，Windows 兼容 / HEVC 转 H.264)</option>
+                <option value="webm">WebM (VP8)</option>
+                <option value="mov">MOV (H.264)</option>
+                <option value="mkv">MKV (H.264)</option>
+                <option value="avi">AVI (MPEG-4)</option>
+            </select>
+            <button class="convert-btn" id="convertBtn">开始转换</button>
+            <button class="download-btn" id="downloadBtn">下载视频</button>
+        </div>
+
+        <div class="progress-bar" id="progressBar">
+            <div class="fill" id="progressFill"></div>
+        </div>
+        <p id="progressText" style="text-align:center; color:#a1a1aa; font-size:13px; margin-top:4px; display:none;"></p>
+
+        <div class="result-box" id="resultBox">
+            <h3>转换完成</h3>
+            <div id="sizeInfo" style="color:#a1a1aa; font-size:14px; margin-top:8px;"></div>
+        </div>
+
+        <div class="hint-box">
+            <strong>Windows 无法播放 HEVC？</strong>上传视频，选择「MP4 (H.264，Windows 兼容)」后转换，输出为 H.264 视频 + AAC 音频，无需安装 HEVC 扩展。即使选择原始分辨率，也会真正转换编码。<br>
+            <strong>编码支持：</strong>支持读取 HEVC 并输出 H.264；当前暂不提供 H.264 转 HEVC。<br>
+            <strong>说明：</strong>视频在浏览器本地处理，不会上传到服务器，也不依赖 Windows 自带编码器。输入视频无法预览时仍可转换。首次使用需加载运行组件，较大视频建议选择 720p 或 480p；10 位输入会转为 8 位输出，HDR 视频暂不支持色调映射，可能出现色彩差异。WebM 使用 VP8 视频与 Vorbis 音频编码。
+        </div>
+
+        <div class="contact-tip">面向大众，有任何想要的功能或者意见，请联系QQ交流群：<strong>1121812272</strong></div>
+    </div>
+
+    <script src="../tool/common.js"></script>
+    <script type="module">
+        const uploadArea = document.getElementById('uploadArea');
+        const videoInput = document.getElementById('videoInput');
+        const convertBtn = document.getElementById('convertBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const outputFormat = document.getElementById('outputFormat');
+        const resolutionSelect = document.getElementById('resolutionSelect');
+        const qualityRange = document.getElementById('qualityRange');
+        const qualityVal = document.getElementById('qualityVal');
+        const resultBox = document.getElementById('resultBox');
+        const sizeInfo = document.getElementById('sizeInfo');
+        const videoInfo = document.getElementById('videoInfo');
+        const fileName = document.getElementById('fileName');
+        const previewVideo = document.getElementById('previewVideo');
+        const progressBar = document.getElementById('progressBar');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+
+        let videoFile = null;
+        let previewUrl = null;
+        let outputUrl = null;
+        let outputBlob = null;
+        let completedFormatKey = null;
+        let isConverting = false;
+        let ffmpeg = null;
+        let ffmpegLoadPromise = null;
+        let ffmpegFsType = 'WORKERFS';
+        let inputMountId = 0;
+        const formats = {
+            mp4: { extension: 'mp4', mime: 'video/mp4', label: 'MP4（H.264 + AAC，Windows 兼容）' },
+            webm: { extension: 'webm', mime: 'video/webm', label: 'WebM' },
+            mov: { extension: 'mov', mime: 'video/quicktime', label: 'MOV' },
+            mkv: { extension: 'mkv', mime: 'video/x-matroska', label: 'MKV' },
+            avi: { extension: 'avi', mime: 'video/x-msvideo', label: 'AVI' }
+        };
+
+        async function getFFmpeg() {
+            if (ffmpeg) return ffmpeg;
+            if (!ffmpegLoadPromise) {
+                ffmpegLoadPromise = (async () => {
+                    let instance;
+                    try {
+                        const assetBase = new URL('lib/ffmpeg/', location.href);
+                        const ffmpegBase = new URL('esm/', assetBase);
+                        const coreBase = new URL('core/', assetBase);
+                        const { FFmpeg, FFFSType } = await import(new URL('index.js', ffmpegBase).href);
+                        ffmpegFsType = FFFSType.WORKERFS;
+                        instance = new FFmpeg();
+                        instance.on('progress', ({ progress }) => {
+                            if (!Number.isFinite(progress)) return;
+                            const percent = Math.round(10 + Math.min(1, Math.max(0, progress)) * 85);
+                            setProgress(percent, '正在转换视频... ' + Math.max(0, percent - 10) + '%');
+                        });
+                        await instance.load({
+                            classWorkerURL: new URL('worker.js', ffmpegBase).href,
+                            coreURL: new URL('ffmpeg-core.js', coreBase).href,
+                            wasmURL: new URL('ffmpeg-core.wasm', coreBase).href
+                        });
+                        ffmpeg = instance;
+                        return instance;
+                    } catch (error) {
+                        instance?.terminate();
+                        ffmpegLoadPromise = null;
+                        throw new Error('FFmpeg 本地组件加载失败：' + (error.message || error));
+                    }
+                })();
+            }
+            return ffmpegLoadPromise;
+        }
+
+        function resetFFmpeg() {
+            ffmpeg?.terminate();
+            ffmpeg = null;
+            ffmpegLoadPromise = null;
+        }
+
+        qualityRange.oninput = () => {
+            qualityVal.textContent = (qualityRange.value * 10) + '%';
+        };
+
+        function setProgress(percent, text) {
+            progressBar.style.display = 'block';
+            progressText.style.display = 'block';
+            progressFill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+            progressText.textContent = text;
+        }
+
+        function resetProgress() {
+            progressBar.style.display = 'none';
+            progressText.style.display = 'none';
+            progressFill.style.width = '0%';
+            progressText.textContent = '';
+        }
+
+        function revokeUrl(url) {
+            if (url) {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        function cleanupOutput() {
+            revokeUrl(outputUrl);
+            outputUrl = null;
+            outputBlob = null;
+            completedFormatKey = null;
+            downloadBtn.style.display = 'none';
+            resultBox.style.display = 'none';
+        }
+
+        function isVideoFile(file) {
+            return file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi|mpeg|mpg|3gp|ts|m2ts|flv|hevc|h265|h264)$/i.test(file.name);
+        }
+
+        uploadArea.onclick = () => videoInput.click();
+
+        setupDragDrop(uploadArea, (files) => {
+            if (files[0] && isVideoFile(files[0])) {
+                handleVideo(files[0]);
+                return;
+            }
+            showToast('请上传视频文件');
+        });
+
+        videoInput.onchange = (e) => {
+            const file = e.target.files[0];
+            videoInput.value = '';
+            if (file) {
+                handleVideo(file);
+            }
+        };
+
+        function handleVideo(file) {
+            if (!file || !isVideoFile(file)) {
+                showToast('请上传支持的视频文件');
+                return;
+            }
+
+            if (isConverting) {
+                showToast('请等待当前转换完成');
+                return;
+            }
+
+            revokeUrl(previewUrl);
+            cleanupOutput();
+            resetProgress();
+
+            videoFile = file;
+            previewUrl = URL.createObjectURL(file);
+            fileName.textContent = '文件名：' + file.name + '（' + formatSize(file.size) + '）';
+            videoInfo.style.display = 'block';
+            previewVideo.src = previewUrl;
+            previewVideo.style.display = 'block';
+        }
+
+        function isWasmMemoryError(error) {
+            return /memory access out of bounds|out of memory|allocation failed|Aborted\(OOM\)|unreachable|WASM 内存越界/i.test(error?.message || String(error));
+        }
+
+        async function convertVideo(file, formatKey) {
+            const resolution = resolutionSelect.value;
+            const quality = Number(qualityRange.value);
+            try {
+                return await runConversion(file, formatKey, resolution, quality, false);
+            } catch (error) {
+                if (formatKey === 'webm' && isWasmMemoryError(error)) {
+                    setProgress(5, '正在重新加载转换器，以低内存模式重试 WebM...');
+                    try {
+                        return await runConversion(file, formatKey, resolution, quality, true);
+                    } catch (retryError) {
+                        if (isWasmMemoryError(retryError)) {
+                            throw new Error('WebM 低内存重试仍失败，转换器已重置。该文件可能超出浏览器处理能力，请选择较低分辨率。');
+                        }
+                        throw retryError;
+                    }
+                }
+                throw error;
+            }
+        }
+
+        async function runConversion(file, formatKey, resolution, quality, retry) {
+            setProgress(5, retry ? '正在加载低内存转换器...' : '正在加载 FFmpeg WASM...');
+            const ffmpegInstance = await getFFmpeg();
+            const format = formats[formatKey];
+            const mountPoint = '/input-' + (++inputMountId);
+            const inputName = mountPoint + '/' + file.name;
+            const outputName = 'output.' + format.extension;
+            const args = ['-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1', '-i', inputName, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-threads', '1'];
+            const filters = [];
+            if (resolution !== 'original') {
+                const maxHeight = { '1080p': 1080, '720p': 720, '480p': 480, '360p': 360 }[resolution] || 720;
+                if (formatKey === 'webm') {
+                    const maxWidth = Math.round(maxHeight * 16 / 9);
+                    filters.push('scale=w=min(' + maxWidth + '\\,iw):h=min(' + maxHeight + '\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2');
+                } else {
+                    filters.push('scale=-2:min(' + maxHeight + '\\,ih)');
+                }
+            }
+            if (formatKey !== 'avi') {
+                // 统一为偶数尺寸和 8 位 YUV420，提高 Windows 播放兼容性。
+                filters.push('pad=ceil(iw/2)*2:ceil(ih/2)*2', 'format=yuv420p');
+            }
+            if (filters.length) args.push('-vf', filters.join(','));
+
+            const crf = 33 - quality * 2;
+            const encodeArgs = [];
+            if (formatKey === 'webm') {
+                // 使用明确码率并禁用前瞻缓存；Vorbis 避开当前核心的立体声 Opus 越界问题。
+                const bitrate = ({ '1080p': 5000, '720p': 2500, '480p': 1200, '360p': 700, original: 5000 }[resolution] || 2500);
+                encodeArgs.push('-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-crf', String(crf), '-b:v', Math.round(bitrate * (0.5 + quality / 10)) + 'k', '-deadline', 'realtime', '-cpu-used', retry ? '8' : '5', '-lag-in-frames', '0', '-auto-alt-ref', '0', '-c:a', 'libvorbis', '-b:a', '128k', '-ac', '2');
+
+            } else if (formatKey === 'avi') {
+                encodeArgs.push('-c:v', 'mpeg4', '-q:v', String(Math.max(2, 11 - quality)), '-c:a', 'libmp3lame', '-q:a', '4');
+            } else {
+                encodeArgs.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-ac', '2');
+                if (formatKey === 'mp4') encodeArgs.push('-movflags', '+faststart');
+            }
+
+            let inputMounted = false;
+            let wasmCrashed = false;
+            try {
+                await ffmpegInstance.createDir(mountPoint);
+                inputMounted = await ffmpegInstance.mount(ffmpegFsType, { files: [file] }, mountPoint);
+                if (!inputMounted) {
+                    throw new Error('当前 FFmpeg 核心不支持直接读取本地视频文件');
+                }
+                setProgress(10, '正在转换视频...');
+
+                const exitCode = await ffmpegInstance.exec([...args, ...encodeArgs, outputName]);
+                if (exitCode !== 0) {
+                    throw new Error('当前文件的编码或格式暂不支持转换');
+                }
+                const data = await ffmpegInstance.readFile(outputName);
+                if (!data.length) {
+                    throw new Error('转换结果为空');
+                }
+                return new Blob([data], { type: format.mime });
+            } catch (error) {
+                if (isWasmMemoryError(error)) {
+                    wasmCrashed = true;
+                    throw error;
+                }
+                throw error;
+            } finally {
+                if (wasmCrashed) {
+                    resetFFmpeg();
+                } else {
+                    if (inputMounted) {
+                        await ffmpegInstance.unmount(mountPoint).catch(() => {});
+                    }
+                    await ffmpegInstance.deleteDir(mountPoint).catch(() => {});
+                    await ffmpegInstance.deleteFile(outputName).catch(() => {});
+                }
+            }
+        }
+
+        convertBtn.onclick = async () => {
+            if (!videoFile) {
+                showToast('请先上传视频');
+                return;
+            }
+            if (isConverting) {
+                return;
+            }
+
+            isConverting = true;
+            cleanupOutput();
+            convertBtn.disabled = true;
+            convertBtn.textContent = '转换中...';
+
+            try {
+                const formatKey = outputFormat.value;
+                const format = formats[formatKey];
+                outputBlob = await convertVideo(videoFile, formatKey);
+                completedFormatKey = formatKey;
+                outputUrl = URL.createObjectURL(outputBlob);
+                setProgress(100, '转换完成！');
+
+                sizeInfo.innerHTML = '原始视频：' + formatSize(videoFile.size) +
+                    '<br>转换后：<span style="color:#34d399;">' + formatSize(outputBlob.size) + '</span>' +
+                    '<br>格式：<span style="color:#818cf8;">' + format.label + '</span>';
+                resultBox.style.display = 'block';
+                downloadBtn.style.display = 'inline-block';
+            } catch (error) {
+                resetProgress();
+                showToast('转换失败：' + (error.message || error));
+            } finally {
+                isConverting = false;
+                convertBtn.disabled = false;
+                convertBtn.textContent = '开始转换';
+            }
+        };
+
+        downloadBtn.onclick = () => {
+            if (!outputUrl || !outputBlob || !videoFile) {
+                return;
+            }
+            const format = formats[completedFormatKey];
+            const originalName = videoFile.name.replace(/\.[^.]+$/, '') || 'video';
+            const a = document.createElement('a');
+            a.href = outputUrl;
+            a.download = originalName + '-' + (completedFormatKey === 'mp4' ? 'H264' : '格式转换') + '.' + format.extension;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        };
+
+        window.addEventListener('beforeunload', () => {
+            revokeUrl(previewUrl);
+            revokeUrl(outputUrl);
+        });
+    </script>
+</body>
+</html>

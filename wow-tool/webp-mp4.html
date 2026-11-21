@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebP与MP4互转 | PC-TOOL</title>
+    <meta name="description" content="免费在线 WebP 与 MP4 双向转换，支持 WebP 动图转视频、MP4 转 WebP 动图，浏览器本地处理。">
+    <link rel="icon" type="image/png" href="../favicon.png">
+    <link rel="stylesheet" href="common.css">
+    <style>
+        [hidden] { display: none !important; }
+        .option-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; margin:16px 0; }
+        .option-row label { color:inherit; font-size:14px; }
+        .number-input { width:90px; padding:9px; border:1px solid #71717a; border-radius:6px; background:transparent; color:inherit; }
+        .preview { display:block; max-width:100%; max-height:320px; margin:16px auto; border-radius:8px; }
+        .hint { font-size:13px; line-height:1.8; opacity:.8; margin-top:20px; }
+        #status { white-space:pre-wrap; overflow-wrap:anywhere; text-align:center; font-size:14px; }
+        #fileInfo { text-align:center; overflow-wrap:anywhere; }
+        progress { width:100%; margin:16px 0 6px; accent-color:#818cf8; }
+        .actions { text-align:center; }
+    </style>
+</head>
+<body>
+    <canvas id="bg-canvas" class="bg-canvas"></canvas>
+    <a href="../home.html" class="back-link">← 返回转换工具首页</a>
+    <main class="container">
+        <h1>WebP与MP4互转</h1>
+        <p>MP4 转 WebP 动图，静态 / 动态 WebP 转 MP4，文件仅在浏览器本地处理</p>
+        <div class="upload-area" id="uploadArea" role="button" tabindex="0" aria-label="选择 WebP 或 MP4 文件">
+            <p>点击或拖拽上传 WebP / MP4 文件</p>
+            <input type="file" id="fileInput" accept=".webp,.mp4,image/webp,video/mp4" hidden>
+        </div>
+        <p id="fileInfo"></p>
+        <img id="sourceImage" class="preview" alt="原始 WebP 预览" hidden>
+        <video id="sourceVideo" class="preview" controls playsinline hidden></video>
+        <fieldset id="options" style="border:0;padding:0;">
+            <div class="option-row">
+                <label for="direction">转换方向</label>
+                <select id="direction" class="format-select">
+                    <option value="webp">MP4 → WebP 动图</option>
+                    <option value="mp4">WebP → MP4 视频</option>
+                </select>
+            </div>
+            <div class="option-row">
+                <label for="width">最大宽度</label>
+                <select id="width" class="format-select">
+                    <option value="320">320 px</option>
+                    <option value="640" selected>640 px</option>
+                    <option value="1280">1280 px</option>
+                    <option value="0">原始宽度</option>
+                </select>
+                <label for="fps">输出帧率</label>
+                <select id="fps" class="format-select">
+                    <option value="10">10 fps</option>
+                    <option value="15" selected>15 fps</option>
+                    <option value="24">24 fps</option>
+                    <option value="30">30 fps</option>
+                </select>
+            </div>
+            <div class="option-row">
+                <label for="quality">输出质量</label>
+                <input type="range" id="quality" min="10" max="100" step="5" value="80">
+                <output id="qualityValue" for="quality">80%</output>
+            </div>
+            <div class="option-row" id="stillOptions" hidden>
+                <label for="duration">静态图片视频时长（秒）</label>
+                <input id="duration" class="number-input" type="number" min="0.1" max="600" step="0.1" value="3">
+            </div>
+        </fieldset>
+        <div class="actions">
+            <button id="convertBtn" class="convert-btn">开始转换</button>
+            <button id="cancelBtn" class="convert-btn" hidden>取消转换</button>
+            <button id="downloadBtn" class="download-btn">下载结果</button>
+        </div>
+        <progress id="progress" max="100" hidden></progress>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="resultBox" class="result-box">
+            <h3>转换完成</h3>
+            <p id="resultInfo"></p>
+            <img id="resultImage" class="preview" alt="转换后的 WebP 动图" hidden>
+            <video id="resultVideo" class="preview" controls playsinline hidden></video>
+        </div>
+        <p class="hint">WebP 动图将保留一轮动画时长，MP4 转 WebP 默认无限循环。静态 WebP 可设置视频时长。MP4 不支持透明通道，透明区域将填充黑色；WebP 不包含声音。首次转换需要加载本地运行组件，大文件建议降低宽度和帧率，手机处理能力取决于可用内存。</p>
+        <div class="contact-tip">面向大众，有任何想要的功能或者意见，请联系QQ交流群：<strong>1121812272</strong></div>
+    </main>
+    <script src="common.js"></script>
+    <script type="module">
+        const $ = id => document.getElementById(id);
+        let file = null, sourceUrl = null, outputUrl = null, downloadName = '', busy = false;
+        let engine = null, cancelled = false;
+        let webpData = null;
+        const text = new TextDecoder('ascii');
+        const u24 = (data, pos) => data[pos] | data[pos + 1] << 8 | data[pos + 2] << 16;
+        const put24 = (data, pos, value) => { data[pos] = value; data[pos + 1] = value >> 8; data[pos + 2] = value >> 16; };
+
+        function parseWebP(bytes) {
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            if (bytes.length < 12 || text.decode(bytes.subarray(0, 4)) !== 'RIFF' || text.decode(bytes.subarray(8, 12)) !== 'WEBP') throw new Error('不是有效的 WebP 文件');
+            let width = 0, height = 0, background = [0, 0, 0, 0];
+            const frames = [];
+            for (let pos = 12; pos + 8 <= bytes.length;) {
+                const tag = text.decode(bytes.subarray(pos, pos + 4));
+                const size = view.getUint32(pos + 4, true), start = pos + 8;
+                if (start + size > bytes.length) throw new Error('WebP 文件数据不完整');
+                if (tag === 'VP8X' && size >= 10) { width = u24(bytes, start + 4) + 1; height = u24(bytes, start + 7) + 1; }
+                if (tag === 'ANIM' && size >= 6) background = [bytes[start + 2], bytes[start + 1], bytes[start], bytes[start + 3] / 255];
+                if (tag === 'ANMF' && size >= 16) frames.push({
+                    x: u24(bytes, start) * 2, y: u24(bytes, start + 3) * 2,
+                    width: u24(bytes, start + 6) + 1, height: u24(bytes, start + 9) + 1,
+                    duration: Math.max(1, u24(bytes, start + 12)) / 1000,
+                    dispose: !!(bytes[start + 15] & 1), replace: !!(bytes[start + 15] & 2),
+                    payload: bytes.subarray(start + 16, start + size)
+                });
+                pos = start + size + (size & 1);
+            }
+            if (frames.length && (!width || !height)) throw new Error('WebP 动画缺少画布尺寸');
+            return { width, height, background, frames };
+        }
+
+        function frameBlob(frame) {
+            const bytes = new Uint8Array(30 + frame.payload.length);
+            bytes.set(new TextEncoder().encode('RIFF'), 0);
+            new DataView(bytes.buffer).setUint32(4, bytes.length - 8, true);
+            bytes.set(new TextEncoder().encode('WEBPVP8X'), 8);
+            bytes[16] = 10;
+            bytes[20] = 16;
+            put24(bytes, 24, frame.width - 1);
+            put24(bytes, 27, frame.height - 1);
+            bytes.set(frame.payload, 30);
+            return new Blob([bytes], { type: 'image/webp' });
+        }
+
+        function clearOutput() {
+            $('resultVideo').pause();
+            for (const id of ['resultVideo', 'resultImage']) { $(id).removeAttribute('src'); $(id).hidden = true; }
+            if (outputUrl) URL.revokeObjectURL(outputUrl);
+            outputUrl = null;
+            $('resultBox').style.display = 'none';
+            $('downloadBtn').style.display = 'none';
+        }
+        function report(message, value) {
+            $('status').textContent = message;
+            $('progress').hidden = false;
+            if (value === undefined) $('progress').removeAttribute('value');
+            else $('progress').value = value;
+        }
+        function assertActive() { if (cancelled) throw new Error('已取消转换'); }
+        function syncOptions() { $('stillOptions').hidden = !(webpData && !webpData.frames.length); }
+
+        async function selectFile(next) {
+            if (!next || busy) return;
+            const isWebP = /\.webp$/i.test(next.name) || next.type === 'image/webp';
+            if (!isWebP && !/\.mp4$/i.test(next.name) && next.type !== 'video/mp4') { showToast('请选择 WebP 或 MP4 文件'); return; }
+            busy = true;
+            $('convertBtn').disabled = true;
+            try {
+                const parsed = isWebP ? parseWebP(new Uint8Array(await next.arrayBuffer())) : null;
+                clearOutput();
+                $('sourceVideo').pause();
+                $('sourceImage').removeAttribute('src');
+                $('sourceVideo').removeAttribute('src');
+                if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+                file = next; webpData = parsed;
+                sourceUrl = URL.createObjectURL(next);
+                $('sourceImage').hidden = !isWebP; $('sourceVideo').hidden = isWebP;
+                $(isWebP ? 'sourceImage' : 'sourceVideo').src = sourceUrl;
+                $('direction').value = isWebP ? 'mp4' : 'webp';
+                $('fileInfo').textContent = next.name + '（' + formatSize(next.size) + '）' + (parsed ? (parsed.frames.length ? ' · 动态 WebP，' + parsed.frames.length + ' 帧' : ' · 静态 WebP') : '');
+                $('status').textContent = ''; $('progress').hidden = true;
+                syncOptions();
+            } catch (error) { showToast(error.message); }
+            finally { busy = false; $('convertBtn').disabled = false; }
+        }
+        $('uploadArea').onclick = () => { if (!busy) $('fileInput').click(); };
+        $('uploadArea').onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); $('uploadArea').click(); } };
+        setupDragDrop($('uploadArea'), files => selectFile(files[0]));
+        $('fileInput').onchange = event => { selectFile(event.target.files[0]); event.target.value = ''; };
+        $('quality').oninput = () => $('qualityValue').textContent = $('quality').value + '%';
+
+        async function getEngine() {
+            if (engine) return engine;
+            report('正在加载转换组件，首次加载文件较大…');
+            const { FFmpeg } = await import('./lib/ffmpeg/esm/index.js');
+            assertActive();
+            const instance = new FFmpeg();
+            engine = instance;
+            instance.on('progress', ({ progress }) => {
+                if (Number.isFinite(progress) && progress >= 0 && progress <= 1) report('正在编码，请稍候…', 40 + progress * 59);
+            });
+            await instance.load({
+                classWorkerURL: new URL('lib/ffmpeg/esm/worker.js', location.href).href,
+                coreURL: new URL('lib/ffmpeg/core/ffmpeg-core.js', location.href).href,
+                wasmURL: new URL('lib/ffmpeg/core/ffmpeg-core.wasm', location.href).href
+            });
+            assertActive();
+            return instance;
+        }
+
+        async function prepareWebP(ff, paths) {
+            const canvas = document.createElement('canvas');
+            const frames = webpData.frames;
+            if (!frames.length) {
+                const bitmap = await createImageBitmap(file);
+                canvas.width = bitmap.width; canvas.height = bitmap.height;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(bitmap, 0, 0); bitmap.close();
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                assertActive(); paths.push('still.png');
+                await ff.writeFile('still.png', new Uint8Array(await blob.arrayBuffer()));
+                return { args: ['-loop', '1', '-framerate', $('fps').value, '-i', 'still.png'], duration: Number($('duration').value) };
+            }
+            canvas.width = webpData.width; canvas.height = webpData.height;
+            const ctx = canvas.getContext('2d');
+            const background = 'rgba(' + webpData.background.join(',') + ')';
+            ctx.fillStyle = background; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const output = document.createElement('canvas');
+            output.width = canvas.width; output.height = canvas.height;
+            const out = output.getContext('2d');
+            const lines = []; let duration = 0;
+            for (let i = 0; i < frames.length; i++) {
+                assertActive();
+                const frame = frames[i], bitmap = await createImageBitmap(frameBlob(frame));
+                if (frame.replace) ctx.clearRect(frame.x, frame.y, frame.width, frame.height);
+                ctx.drawImage(bitmap, frame.x, frame.y); bitmap.close();
+                out.fillStyle = '#000'; out.fillRect(0, 0, output.width, output.height); out.drawImage(canvas, 0, 0);
+                const blob = await new Promise(resolve => output.toBlob(resolve, 'image/png'));
+                assertActive();
+                const name = 'frame-' + i + '.png'; paths.push(name);
+                await ff.writeFile(name, new Uint8Array(await blob.arrayBuffer()));
+                lines.push("file '" + name + "'", 'duration ' + frame.duration);
+                duration += frame.duration;
+                if (frame.dispose) { ctx.clearRect(frame.x, frame.y, frame.width, frame.height); ctx.fillStyle = background; ctx.fillRect(frame.x, frame.y, frame.width, frame.height); }
+                report('正在解码 WebP 动画：' + (i + 1) + ' / ' + frames.length, (i + 1) / frames.length * 40);
+            }
+            lines.push("file 'frame-" + (frames.length - 1) + ".png'");
+            paths.push('frames.txt');
+            await ff.writeFile('frames.txt', new TextEncoder().encode(lines.join('\n')));
+            return { args: ['-f', 'concat', '-safe', '0', '-i', 'frames.txt'], duration };
+        }
+
+        $('cancelBtn').onclick = () => {
+            cancelled = true;
+            engine?.terminate(); engine = null;
+            $('cancelBtn').disabled = true;
+            $('status').textContent = '正在取消…';
+        };
+        $('convertBtn').onclick = async () => {
+            if (busy) return;
+            if (!file) { showToast('请先选择文件'); return; }
+            const format = $('direction').value;
+            if ((webpData && format !== 'mp4') || (!webpData && format !== 'webp')) { showToast('转换方向与文件格式不匹配，请调整转换方向'); return; }
+            const stillDuration = Number($('duration').value);
+            if (webpData && !webpData.frames.length && (!Number.isFinite(stillDuration) || stillDuration < 0.1 || stillDuration > 600)) { showToast('请输入 0.1 到 600 秒的时长'); return; }
+            busy = true; cancelled = false; clearOutput();
+            $('options').disabled = true; $('convertBtn').disabled = true;
+            $('cancelBtn').hidden = false; $('cancelBtn').disabled = false;
+            $('sourceVideo').pause();
+            const paths = []; let ff;
+            try {
+                ff = await getEngine();
+                assertActive();
+                let input;
+                if (webpData) input = await prepareWebP(ff, paths);
+                else { paths.push('input.mp4'); await ff.writeFile('input.mp4', new Uint8Array(await file.arrayBuffer())); input = { args: ['-i', 'input.mp4'] }; }
+                assertActive();
+                const width = Number($('width').value), fps = $('fps').value, quality = Number($('quality').value);
+                const filters = ['fps=' + fps];
+                if (width) filters.push('scale=min(' + width + '\\,iw):-1');
+                const args = ['-threads', '1', '-filter_threads', '1', ...input.args, '-an'];
+                if (input.duration) args.push('-t', String(input.duration));
+                if (format === 'mp4') {
+                    filters.push('pad=ceil(iw/2)*2:ceil(ih/2)*2', 'format=yuv420p');
+                    args.push('-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(Math.round(40 - quality * 0.25)), '-threads', '1', '-movflags', '+faststart');
+                } else {
+                    args.push('-vf', filters.join(','), '-c:v', 'libwebp_anim', '-quality', String(quality), '-compression_level', '4', '-loop', '0', '-threads', '1');
+                }
+                const outputName = 'output.' + format; paths.push(outputName);
+                report('正在编码，请稍候…', 40);
+                if (await ff.exec([...args, '-y', outputName]) !== 0) throw new Error('无法转换此文件，请检查文件是否损坏或尝试降低宽度');
+                assertActive();
+                const data = await ff.readFile(outputName);
+                if (!data.length) throw new Error('转换结果为空');
+                const blob = new Blob([data], { type: format === 'mp4' ? 'video/mp4' : 'image/webp' });
+                outputUrl = URL.createObjectURL(blob);
+                downloadName = (file.name.replace(/\.[^.]+$/, '') || 'converted') + '.' + format;
+                const preview = $(format === 'mp4' ? 'resultVideo' : 'resultImage');
+                preview.src = outputUrl; preview.hidden = false;
+                $('resultInfo').textContent = '原始大小：' + formatSize(file.size) + ' → 输出大小：' + formatSize(blob.size);
+                $('resultBox').style.display = 'block'; $('downloadBtn').style.display = 'inline-block';
+                $('downloadBtn').textContent = '下载 ' + format.toUpperCase();
+                report('转换完成', 100);
+            } catch (error) {
+                $('progress').hidden = true;
+                $('status').textContent = cancelled ? '已取消转换' : '转换失败：' + (error.message || error);
+                engine?.terminate(); engine = null;
+            } finally {
+                if (ff && engine === ff) for (const path of paths) await ff.deleteFile(path).catch(() => {});
+                busy = false; $('options').disabled = false; $('convertBtn').disabled = false; $('cancelBtn').hidden = true;
+            }
+        };
+        $('downloadBtn').onclick = () => {
+            if (!outputUrl) return;
+            const link = document.createElement('a'); link.href = outputUrl; link.download = downloadName;
+            document.body.appendChild(link); link.click(); link.remove();
+        };
+        window.addEventListener('beforeunload', () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); if (outputUrl) URL.revokeObjectURL(outputUrl); engine?.terminate(); });
+    </script>
+</body>
+</html>
