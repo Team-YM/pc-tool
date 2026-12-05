@@ -55,7 +55,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--blue-deep);outline-
 [hidden]{display:none !important}
 
 /* ============================ 启动器 ============================ */
-.view{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.view{height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--paper)}
 .lap{
   flex:1;min-height:0;
   display:grid;grid-template-columns:minmax(280px,38%) minmax(0,1fr);
@@ -248,7 +248,12 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
 
 
 .editor{background:#1e1e1e;color:#d4d4d4}
-.vsc{flex:1;min-height:0;display:grid;grid-template-columns:48px 210px minmax(0,1fr)}
+.vsc{
+  flex:1;min-height:0;overflow:hidden;
+  display:grid;
+  grid-template-columns:48px 210px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);   /* ← 关键：行高撑满，不被内容撑开 */
+}
 
 /* 活动栏 */
 .vsc-activity{
@@ -265,7 +270,10 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
 .vsc-activity button[aria-pressed="true"]{color:#ffffff;border-left-color:#ffffff}
 
 /* 侧栏 */
-.vsc-side{display:flex;flex-direction:column;min-width:0;background:#252526;border-right:1px solid #1e1e1e}
+.vsc-side{
+  display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+  background:#252526;border-right:1px solid #1e1e1e;
+}
 .vsc-side-head{
   display:flex;align-items:center;gap:8px;height:35px;padding:0 12px;
   font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#bbbbbb;
@@ -288,7 +296,10 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
 .vsc-tree .p-empty{padding:10px 12px;color:#8a8a8a;font-size:12px;line-height:1.5}
 
 /* 主区 */
-.vsc-main{position:relative;min-width:0;display:flex;flex-direction:column;background:#1e1e1e}
+.vsc-main{
+  position:relative;min-width:0;min-height:0;overflow:hidden;
+  display:flex;flex-direction:column;background:#1e1e1e;
+}
 
 /* 标签页 */
 .vsc-tabs{display:flex;height:35px;background:#252526;overflow:auto;border-bottom:1px solid #1e1e1e}
@@ -313,6 +324,27 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
 ::highlight(find-current){
   background:#cc6600;
   color:#fff;
+}
+
+/* iOS 上 transform 旋转过的子树里，overflow:auto 的容器常常滚不动，
+   所以下面这些容器在竖屏（html.rotated）时会由 JS 接管滚动。 */
+.code-input,.vsc-side-body,.vsc-panel-list,.lap,.set-wrap{
+  -webkit-overflow-scrolling:touch;
+}
+
+/* 手机上进入编辑态后显示的「完成」按钮 */
+.edit-done{
+  position:absolute;right:16px;bottom:16px;z-index:13;
+  padding:8px 16px;border-radius:20px;
+  background:#007acc;color:#fff;font-size:14px;
+  box-shadow:0 6px 18px -6px rgba(0,0,0,.7);
+}
+.edit-done[hidden]{display:none}
+
+/* 触屏下未进入编辑态时，代码区不接光标，避免误触 */
+.code-input.readonly{
+  caret-color:transparent;
+  -webkit-user-select:none;user-select:none;
 }
 
 /* 查找条：贴在编辑区右上角 */
@@ -375,13 +407,18 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
 .gutter i{display:block}
 .gutter i.err{color:#f48771}
 .gutter i.warn{color:#cca700}
-.code-wrap{position:relative;flex:1;min-width:0;overflow:hidden}
+.code-wrap{
+  position:relative;flex:1 1 auto;min-width:0;min-height:0;
+  overflow:auto;                 /* 代码区的滚动视口 */
+  overscroll-behavior:contain;
+}
 .highlight,.code-input{
-  margin:0;position:absolute;inset:0;
+  margin:0;position:relative;
   padding:10px 16px 40vh;
   font:13px/1.5 var(--mono);
   tab-size:4;-moz-tab-size:4;
-  white-space:pre;overflow:auto;border:0;
+  white-space:pre;border:0;
+  min-height:100%;
 }
 .highlight{pointer-events:none;color:#d4d4d4;overflow:hidden}
 /* 可编辑层：文字与配色在同一层，光标就在文字里 */
@@ -389,6 +426,9 @@ html[data-theme="dark"] .set-back{color:#9cc4e0}
   resize:none;outline:none;background:#1e1e1e;
   color:#d4d4d4;caret-color:#ffffff;
   white-space:pre;
+  min-height:100%;
+  min-width:100%;
+  width:max-content;      /* 英文长行可以横向滚动 */
 }
 .code-input::selection{background:#264f78;color:#fff}
 .code-input *::selection{background:#264f78;color:#fff}
@@ -687,6 +727,16 @@ html.rotated .lap{
 .code-input::selection{background:#264f78;color:#fff}
 .code-input:focus{outline:none}
 
+/* 触屏只读态：禁止选中，手指拖动才会滚动而不是拖蓝 */
+@media (pointer: coarse){
+  .code-input.readonly,
+  .code-input[contenteditable="false"]{
+    -webkit-user-select:none !important;
+    user-select:none !important;
+    touch-action:pan-x pan-y;
+  }
+}
+
 /* ===== 触屏字号（放最后，压过基础 13px）===== */
 /* 触屏（iOS/Android）：输入框字号必须 ≥16px。
    iOS Safari 对 <16px 的输入框一聚焦就强制放大页面，
@@ -704,6 +754,49 @@ html.rotated .lap{
     -webkit-user-select:text;user-select:text;
   }
   .code-input::selection{background:#264f78;color:#fff}
+}
+
+
+/* ===== 滚动条：深色细条（VS Code 风格），替换浏览器默认的白色宽条 ===== */
+.code-wrap,.vsc-side-body,.vsc-panel-list,.vsc-snips,.code-input{
+  scrollbar-width:thin;                       /* Firefox */
+  scrollbar-color:rgba(121,121,121,.45) #1e1e1e;
+}
+.code-wrap::-webkit-scrollbar,
+.vsc-side-body::-webkit-scrollbar,
+.vsc-panel-list::-webkit-scrollbar,
+.vsc-snips::-webkit-scrollbar,
+.code-input::-webkit-scrollbar{
+  width:12px;height:12px;
+  background:#1e1e1e;
+}
+.code-wrap::-webkit-scrollbar-track,
+.vsc-side-body::-webkit-scrollbar-track,
+.vsc-panel-list::-webkit-scrollbar-track,
+.vsc-snips::-webkit-scrollbar-track,
+.code-input::-webkit-scrollbar-track{
+  background:#1e1e1e;
+}
+.code-wrap::-webkit-scrollbar-thumb,
+.vsc-side-body::-webkit-scrollbar-thumb,
+.vsc-panel-list::-webkit-scrollbar-thumb,
+.vsc-snips::-webkit-scrollbar-thumb,
+.code-input::-webkit-scrollbar-thumb{
+  background:rgba(121,121,121,.40);
+  border:3px solid #1e1e1e;
+  border-radius:8px;
+  min-height:32px;
+}
+.code-wrap::-webkit-scrollbar-thumb:hover,
+.vsc-side-body::-webkit-scrollbar-thumb:hover,
+.vsc-panel-list::-webkit-scrollbar-thumb:hover,
+.vsc-snips::-webkit-scrollbar-thumb:hover,
+.code-input::-webkit-scrollbar-thumb:hover{
+  background:rgba(160,160,160,.60);
+}
+.code-wrap::-webkit-scrollbar-corner,
+.vsc-side-body::-webkit-scrollbar-corner{
+  background:#1e1e1e;
 }
 
 </style>
@@ -845,6 +938,8 @@ html.rotated .lap{
         <button type="button" id="btnExport" title="下载当前文件">导出</button>
         <button type="button" id="btnFind" title="查找（Ctrl+F）">查找</button>
       </div>
+
+      <button type="button" class="edit-done" id="editDone" hidden>完成</button>
 
       <input type="file" id="fileInput" accept=".rpy,.txt" multiple hidden>
       <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
@@ -1139,6 +1234,16 @@ html.rotated .lap{
   var projList = $('projList'), activeName = $('activeName');
   var dirGrid = $('dirGrid'), editGrid = $('editGrid'), opsGrid = $('opsGrid');
   var ta = $('code'), pre = $('highlight'), gutter = $('gutter');
+  /* 滚动视口是外层 .code-wrap（见 CSS），行列/查找跳转都要操作它 */
+  var codeScroller = (function () {
+    var w = document.querySelector('.code-wrap');
+    return w || ta;
+  })();
+  function scrollCodeTo(top, left) {
+    if (!codeScroller) return;
+    if (top != null) codeScroller.scrollTop = top;
+    if (left != null) codeScroller.scrollLeft = left;
+  }
   var fileList = $('fileList'), outlineList = $('outlineList');
   var problemList = $('problemList'), problemCount = $('problemCount'), snipGrid = $('snipGrid');
   var stPos = $('stPos'), stChars = $('stChars'), stLabels = $('stLabels'), stFlash = $('stFlash');
@@ -1541,7 +1646,7 @@ html.rotated .lap{
   var rafPending = false;
 
   function syncScroll() {
-    gutter.scrollTop = ta.scrollTop;
+    gutter.scrollTop = codeScroller.scrollTop;
   }
 
   function renderGutter(text, problems) {
@@ -1696,6 +1801,124 @@ html.rotated .lap{
   }
 
   /* ======================================================================
+     触屏：默认只读，双击才进入编辑
+     ---------------------------------------------------------------------
+     手机上单指划过代码区就会插光标、弹键盘，很容易误触。
+     所以触屏默认 contenteditable=false，双击才真正进入编辑态，
+     编辑态右下角有「完成」按钮退出。
+     ====================================================================== */
+  var TOUCH = (function () {
+    try { return window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window); }
+    catch (e) { return false; }
+  })();
+  var editing = !TOUCH;
+
+  function setEditing(on) {
+    editing = !!on;
+    if (editing) {
+      ta.setAttribute('contenteditable', 'true');
+      ta.classList.remove('readonly');
+      ta.focus();
+    } else {
+      ta.setAttribute('contenteditable', 'false');
+      ta.classList.add('readonly');
+      try { ta.blur(); } catch (e) {}
+      clearFindHighlight();
+    }
+    var btn = $('editDone');
+    if (btn) btn.hidden = !(editing && TOUCH);
+  }
+
+  /* ---------------------------------------------------------------------
+     竖屏旋转后的手动滚动
+     ---------------------------------------------------------------------
+     iOS 里被 transform 旋转过的子树，overflow:auto 容器对触摸滚动没反应，
+     手指划上去纹丝不动。这里用 touch 事件自己算偏移。
+     旋转 90°（顺时针）后坐标对应关系：
+       屏幕向下(+dy) → 内容 +x 方向 → scrollLeft 减小
+       屏幕向右(+dx) → 内容 -y 方向 → scrollTop 增大
+     --------------------------------------------------------------------- */
+  var lastScrollAt = 0;
+
+  function enableRotatedScroll(el) {
+    if (!el) return;
+    var sx = 0, sy = 0, sl = 0, st = 0, active = false, moved = false;
+    el.addEventListener('touchstart', function (e) {
+      if (!document.documentElement.classList.contains('rotated')) return;
+      if (!e.touches || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      sx = t.clientX; sy = t.clientY;
+      sl = el.scrollLeft; st = el.scrollTop;
+      active = true; moved = false;
+    }, { passive: true });
+
+    el.addEventListener('touchmove', function (e) {
+      if (!active || !e.touches || !e.touches[0]) return;
+      var t = e.touches[0];
+      var dx = t.clientX - sx, dy = t.clientY - sy;
+      if (!moved && Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      moved = true;
+      el.scrollLeft = sl - dy;
+      el.scrollTop = st + dx;
+      lastScrollAt = Date.now();
+      try { syncScroll(); } catch (err) {}
+      e.preventDefault();
+    }, { passive: false });
+
+    function end() { active = false; moved = false; }
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+  }
+
+  enableRotatedScroll(codeScroller);
+  enableRotatedScroll($('fileList') && $('fileList').parentNode ? $('fileList').parentNode : null);
+  enableRotatedScroll(document.querySelector && document.querySelector('.vsc-side-body'));
+  enableRotatedScroll(document.querySelector && document.querySelector('.vsc-panel-list'));
+  enableRotatedScroll(document.querySelector && document.querySelector('.lap'));
+
+  /* 双击（两次点按间隔 < 380ms、位移 < 40px）进入编辑 */
+  var tapInfo = { t: 0, x: 0, y: 0 };
+  ta.addEventListener('pointerdown', function (e) {
+    if (editing) return;
+    var now = Date.now();
+    var near = Math.abs(e.clientX - tapInfo.x) < 40 && Math.abs(e.clientY - tapInfo.y) < 40;
+    if (Date.now() - lastScrollAt < 450) return;   /* 刚滚过，不算点击 */
+    if (now - tapInfo.t < 380 && near) {
+      tapInfo.t = 0;
+      setEditing(true);
+      /* 尽量把光标放到点到的位置 */
+      try {
+        if (document.caretRangeFromPoint) {
+          var r = document.caretRangeFromPoint(e.clientX, e.clientY);
+          if (r) {
+            var sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+          }
+        }
+      } catch (err) {}
+      flash('编辑中');
+      return;
+    }
+    tapInfo.t = now; tapInfo.x = e.clientX; tapInfo.y = e.clientY;
+  });
+
+  var doneBtn = $('editDone');
+  if (doneBtn) doneBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    setEditing(false);
+    flash('已退出编辑');
+  });
+
+  /* 点代码区以外的地方也退出编辑（避免一直占着键盘） */
+  document.addEventListener('pointerdown', function (e) {
+    if (!editing || !TOUCH) return;
+    var t = e.target;
+    if (t && t.closest && (t.closest('.code-wrap') || t.closest('.vsc-editor') || t.closest('#editDone'))) return;
+    setEditing(false);
+  }, true);
+
+  /* ======================================================================
      查找（Ctrl+F）
      ====================================================================== */
   var findState = { q: '', idx: 0, matches: [], caseSensitive: false };
@@ -1787,8 +2010,8 @@ html.rotated .lap{
       var parsed = parseFloat(cs.lineHeight);
       if (parsed > 0) lh = parsed;
     } catch (e) {}
-    var box = ta.clientHeight || 400;
-    ta.scrollTop = Math.max(0, (line - 1) * lh - box / 2);
+    var box = (codeScroller.clientHeight || ta.clientHeight || 400);
+    scrollCodeTo(Math.max(0, (line - 1) * lh - box / 2));
     syncScroll();
     if (document.activeElement !== ta) ta.focus();
     setCaret(ta, m.start, m.end);
@@ -2057,9 +2280,12 @@ html.rotated .lap{
     renderFiles();
     setPanel('files');
     syncCode();
+    setEditing(!TOUCH);
     if (!isCoarsePointer()) {
       ta.focus();
       ta.setSelectionRange(0, 0);
+    } else if (TOUCH) {
+      setTimeout(function () { flash('双击代码进入编辑'); }, 200);
     }
     /* 进编辑器后重新量一次可见区，防止地址栏变化导致尺寸不准 */
     if (typeof layoutRotate === 'function') setTimeout(layoutRotate, 60);
@@ -2097,6 +2323,7 @@ html.rotated .lap{
     active = Math.max(0, Math.min(files.length - 1, i));
     ta.value = current().text;
     resetHistory(current().text);
+    setEditing(!TOUCH);
     save();
     renderFiles();
     syncCode();
@@ -2509,7 +2736,12 @@ html.rotated .lap{
     } catch (err) { console.error('[rpy] 更新周边失败：', err); }
     recolorSoon();                         /* 停手 150ms 再上色 */
   });
-  ta.addEventListener('scroll', syncScroll, { passive: true });
+  /* scroll 事件要挂在真正的滚动视口上（外层 .code-wrap） */
+  (codeScroller || ta).addEventListener('scroll', syncScroll, { passive: true });
+  if (codeScroller && codeScroller !== ta) {
+    /* 代码层自己（横向滚动时）也补一份，双保险 */
+    ta.addEventListener('scroll', syncScroll, { passive: true });
+  }
   ta.addEventListener('focus', function () { syncCode(); ensureVisibleText(); });
 
   /* 最后一道保险：编辑器在前台时任何未捕获错误都切成可见文字 */
@@ -2519,6 +2751,7 @@ html.rotated .lap{
 
   /* 触屏：点代码区任意位置都主动聚焦（iOS 不一定会自己给焦点） */
   document.addEventListener('pointerdown', function (e) {
+    if (typeof editing !== 'undefined' && !editing) return;   /* 触屏只读时不要抢焦点 */
     if (!e.target || !e.target.closest) return;
     if (e.target.closest('.code-wrap') || e.target.closest('.vsc-editor')) {
       if (document.activeElement !== ta) {
@@ -2628,7 +2861,7 @@ html.rotated .lap{
     var lh = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
       ? 16 * 1.5      /* 触屏：16px × 1.5 */
       : 12.5 * 1.62;  /* 桌面：13px 字号下的实际行高 */
-    ta.scrollTop = Math.max(0, (n - 1) * lh - ta.clientHeight / 2);
+    scrollCodeTo(Math.max(0, (n - 1) * lh - (codeScroller.clientHeight || 400) / 2));
     syncScroll();
     updateStats(analyze(current().text));
   }
