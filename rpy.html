@@ -1,0 +1,3169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ren'Py Launcher · 网页版</title>
+<meta name="description" content="网页版 Ren'Py 启动器：项目列表、目录、编辑文件、操作一应俱全，编辑器带语法高亮、结构大纲与静态检查，纯本地运行。">
+<meta name="theme-color" content="#fbfbfb">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* ==========================================================================
+   网页版 Ren'Py Launcher —— 按官方启动器截图复刻。
+   · 版式：左侧「项目：」列表 + 竖向蓝条 + 右侧三段功能区 + 右下角大字入口
+   · 配色：页底 #f9f9f9、选中 #78a5c5、悬停 #d86b44、竖条 #9cb7c7/#78a5c3
+     —— 全部取自官方启动器截图的取样值，不是估的
+   · 尺寸按截图 1/2 折算（截图是 2x 缩放）
+   浏览器做不到的条目（本地目录、打包安卓/iOS 等）保留原样，点了给一句提示，
+   这样不破坏「长得和官方一样」这件事。
+   ========================================================================== */
+:root{
+  /* 色值全部从官方启动器截图取样（取样脚本见提交说明）：
+     页面底 #f9f9f9 · 标题 #3b3b3b · 列表文字 #3f5b6f
+     选中 #78a5c5 · 悬停 #d86b44 · 竖条 #9cb7c7/#78a5c3
+     启动项目 #466682 · 底部文字 #354957 · 赞助者 #c65e4f */
+  --paper:#f9f9f9; --panel:#ffffff;
+  --ink:#3b3b3b;              /* 标题、分区标题（中性灰） */
+  --ink-list:#3f5b6f;         /* 项目/目录条目（石板蓝） */
+  --ink-2:#3f5566;            /* 次级文字、底部链接 */
+  --ink-3:#93a7b3;
+  --blue:#78a5c5;             /* 选中项底色 */
+  --blue-deep:#466682;        /* 启动项目 */
+  --bar:#9cb7c7; --bar-2:#78a5c3;
+  --hot:#d86b44; --hot-2:#c65e4f;
+  --dash:#d9dcdd; --line:#e8e8e8;
+  --ok:#2e7d4f; --warn:#b5651d; --err:#c0392b;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono","Cascadia Code",Menlo,Consolas,"Liberation Mono",monospace;
+  --ui:"Noto Sans SC","Source Han Sans SC","MiSans","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--ui);
+  overflow:hidden;
+  -webkit-text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+}
+html{-webkit-fill-available;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;padding:0}
+a{color:inherit;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue-deep);outline-offset:2px}
+[hidden]{display:none !important}
+
+/* ============================ 启动器 ============================ */
+.view{height:100%;display:flex;flex-direction:column;background:var(--paper)}
+.lap{
+  flex:1;min-height:0;
+  display:grid;grid-template-columns:minmax(280px,38%) minmax(0,1fr);
+  padding:44px 60px 0;
+}
+@media (max-width:900px){.lap{grid-template-columns:1fr;padding:18px 18px 0;overflow:auto}}
+
+/* ---- 左栏 ---- */
+.col-left{min-width:0;display:flex;flex-direction:column;padding-right:26px}
+.h-row{display:flex;align-items:baseline;gap:14px}
+.h-row h1{
+  margin:0;font-size:30px;font-weight:500;color:var(--ink);
+  letter-spacing:.03em;line-height:1.2;
+}
+.h-row .refresh{margin-left:auto;font-size:14px;color:var(--ink-2);padding:2px 4px}
+.h-row .refresh{color:var(--ink-2)}
+.h-row .refresh:hover{color:var(--hot-2)}
+.rule-d{border:0;border-top:1px dashed var(--dash);margin:6px 0 4px}
+
+.proj-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:48vh;overflow:auto}
+.proj-list li{display:flex}
+.proj-list button{
+  flex:1;min-width:0;display:flex;align-items:center;gap:9px;
+  padding:5px 10px;font-size:17px;color:var(--ink-list);line-height:1.6;
+}
+.proj-list .ic-folder{flex:none;color:var(--ink-2);opacity:.85}
+.proj-list .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj-list .sz{flex:none;margin-left:auto;font-size:12px;color:var(--ink-3)}
+.proj-list button:hover{background:var(--hot);color:#fff}
+.proj-list button:hover .ic-folder,.proj-list button:hover .sz{color:#ffe4da}
+.proj-list button[aria-current="true"]{background:var(--blue);color:#1f3543}
+.proj-list button[aria-current="true"] .ic-folder,.proj-list button[aria-current="true"] .sz{color:#2f4a5c}
+.proj-list button[aria-current="true"]:hover{background:var(--hot);color:#fff}
+.proj-list .empty{padding:8px 10px;color:var(--ink-3);font-size:14px}
+
+.new-proj{padding:6px 4px;font-size:17px;color:var(--ink)}
+.new-proj:hover{color:var(--hot-2)}
+
+/* ---- 右栏 ---- */
+.col-right{
+  min-width:0;display:flex;flex-direction:column;
+  /* 官方截图里这条竖带是「浅蓝填充 + 左沿深一档」 */
+  border-left:6px solid var(--bar);
+  box-shadow:inset 2px 0 0 var(--bar-2);
+  padding:0 0 0 30px;
+}
+@media (max-width:900px){.col-right{border-left:4px solid var(--bar-2);padding-left:16px}}
+
+.right-head{display:flex;align-items:baseline;gap:16px}
+.right-head h2{
+  margin:0;font-size:27px;font-weight:400;color:var(--ink);
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.right-head .tag{margin-left:auto;flex:none;font-size:14px;color:var(--ink-2)}
+.right-body{flex:1;min-height:0;overflow:auto;padding-top:2px}
+.rblock{padding:8px 0 10px}
+.rblock + .rblock{border-top:1px dashed var(--dash);margin-top:2px}
+.rblock h3{margin:0 0 2px;font-size:20px;font-weight:400;color:var(--ink)}
+.rblock .rule-d{margin:2px 0 6px}
+.grid2{
+  list-style:none;margin:0;padding:0;
+  display:grid;grid-template-columns:1fr 1fr;gap:0 22px;
+}
+@media (max-width:560px){.grid2{grid-template-columns:1fr}}
+.grid2 button{
+  display:block;width:100%;padding:3px 8px;font-size:17px;color:var(--ink-list);
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.grid2 button:hover{background:var(--hot);color:#fff}
+.grid2 button.cur{background:var(--blue);color:#1f3543}
+.grid2 button.cur:hover{background:var(--hot);color:#fff}
+.grid2 button.muted{color:var(--ink-2)}
+.grid2 button.muted:hover{background:var(--hot);color:#fff}
+
+.right-foot{display:flex;justify-content:flex-end;padding:6px 0 16px}
+.launch{font-size:33px;font-weight:400;color:var(--blue-deep);letter-spacing:.02em;padding:2px 8px}
+.launch:hover{color:var(--hot)}
+
+/* ---- 底部 ---- */
+.lap-foot{
+  flex:none;padding:6px 60px 14px;
+  display:flex;flex-direction:column;gap:4px;
+  font-size:14px;color:var(--ink-2);
+}
+@media (max-width:900px){.lap-foot{padding:6px 18px 14px}}
+.lap-foot .row{display:flex;align-items:center;gap:26px;flex-wrap:wrap}
+.lap-foot .spacer{flex:1}
+
+/* iOS 惯性滚动 */
+.lap,.set-wrap,.vsc-side-body,.vsc-panel-list,.vsc-snips,.proj-list,.code-wrap{
+  -webkit-overflow-scrolling:touch;
+}
+.lap-foot a,.lap-foot button{padding:1px 0;color:var(--ink-2)}
+.lap-foot a:hover,.lap-foot button:hover{color:var(--hot-2)}
+.lap-foot .sponsor{color:var(--hot-2)}
+.lap-foot .ver{color:var(--ink-2)}
+
+/* ---- 提示条 ---- */
+.toast{
+  position:fixed;left:50%;bottom:26px;transform:translate(-50%,10px);
+  max-width:min(560px,calc(100vw - 32px));
+  padding:9px 14px;border-radius:6px;
+  background:#37474f;color:#f5f7f8;font-size:13.5px;line-height:1.5;
+  box-shadow:0 10px 26px -12px rgba(30,40,50,.6);
+  opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;
+  z-index:70;
+}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ============================ 启动器设置 ============================
+   照官方「启动器设置」窗口复刻（色值取自截图取样）：
+     页底 #f9f9f9 · 文字 #445e75 · 当前项 #78a5c5 · 悬停 #d86b44
+     左侧 6 个分区，右侧详情；分区之间是斜虚线分隔 */
+.settings{background:#f9f9f9;color:#445e75;overflow:auto}
+.set-wrap{max-width:1180px;margin:0 auto;padding:34px 40px 26px}
+.set-title{font-size:34px;font-weight:400;margin:0 0 4px;color:#445e75;letter-spacing:.01em}
+.set-rule{
+  height:7px;margin:2px 0 10px;
+  background-image:repeating-linear-gradient(-58deg,#d9dbdd 0 2px,transparent 2px 7px);
+}
+.set-cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:34px;min-height:420px}
+.set-nav{display:flex;flex-direction:column;padding-top:12px}
+.set-nav button{
+  text-align:left;padding:0 14px;height:37px;line-height:37px;
+  font-size:20px;color:#445e75;
+}
+.set-nav button:hover{background:var(--hot);color:#fff}
+.set-nav button[aria-current="true"]{background:var(--blue);color:#fff}
+
+.set-main{padding-top:8px;font-size:20px;color:#445e75;line-height:1.9}
+.set-group{margin-bottom:6px}
+.set-group > .set-rule{margin:6px 0 8px}
+.set-h{font-size:20px;color:#445e75;margin:2px 0 4px}
+.set-item{padding-left:34px;display:flex;align-items:flex-start;gap:10px;min-height:34px}
+.set-item .val{padding-left:34px}
+.set-check{display:flex;align-items:flex-start;gap:12px;padding-left:34px;cursor:pointer;min-height:34px}
+.set-check input{appearance:none;flex:none;width:15px;height:15px;margin-top:9px;border:1.5px solid #445e75}
+.set-check input:checked{background:#445e75;box-shadow:inset 0 0 0 3px #f9f9f9}
+.set-check span{min-width:0}
+.set-link{color:#445e75;text-decoration:underline;text-underline-offset:3px}
+.set-langs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px;padding-left:34px}
+.set-langs button{
+  text-align:left;padding:0 12px;height:44px;line-height:44px;
+  font-size:20px;color:#445e75;
+}
+.set-langs button:hover{background:var(--hot);color:#fff}
+.set-langs button[aria-current="true"]{background:var(--blue);color:#fff}
+.set-center{text-align:center;padding:2px 0 6px}
+
+.set-bottom{margin-top:26px}
+.set-back{font-size:34px;color:#365063;padding:0;margin-bottom:6px}
+.set-back:hover{color:var(--hot)}
+.set-foot{display:flex;align-items:center;gap:26px;font-size:16px;color:#445e75;padding:12px 2px 4px}
+.set-foot .grow{flex:1}
+.set-foot .dim{color:#8a9aa6}
+.set-sponsor{font-size:16px;color:var(--hot-2);padding:2px}
+
+/* 深色主题：把启动器的调色板整体换掉（.settings 与编辑器各自另算） */
+html[data-theme="dark"]{
+  --paper:#1e2226; --panel:#262b30;
+  --ink:#e8e8e8; --ink-list:#c3d3df; --ink-2:#a9b6c1; --ink-3:#6b7883;
+  --line:#333b42; --dash:#3a444c; --bar:#3a444c; --bar-2:#78a5c5;
+  --blue:#78a5c5; --blue-deep:#9cc4e0;
+}
+html[data-theme="dark"] .lap{background:#1e2226}
+html[data-theme="dark"] .col-left,html[data-theme="dark"] .col-right{background:transparent}
+
+/* 大字体：把启动器里几处主要文字放大一档 */
+html.big-font .proj-list button,html.big-font .grid2 button{font-size:19px}
+html.big-font .h-row h1{font-size:36px}
+html.big-font .right-head h2{font-size:26px}
+html.big-font .rblock h3{font-size:19px}
+html.big-font .launch{font-size:44px}
+html.big-font .lap-foot{font-size:15px}
+
+html[data-theme="dark"] .settings{background:#1e2226;color:#c3d3df}
+html[data-theme="dark"] .set-title,
+html[data-theme="dark"] .set-h,
+html[data-theme="dark"] .set-foot{color:#c3d3df}
+html[data-theme="dark"] .set-rule{background-image:repeating-linear-gradient(-58deg,#3a444c 0 2px,transparent 2px 7px)}
+html[data-theme="dark"] .set-check input{border-color:#c3d3df}
+html[data-theme="dark"] .set-check input:checked{background:#c3d3df;box-shadow:inset 0 0 0 3px #1e2226}
+html[data-theme="dark"] .set-back{color:#9cc4e0}
+
+/* ============================ 编辑器（VS Code 深色） ============================
+   官方启动器的「编辑文件」打开的是 VS Code，所以这里按 VS Code Dark+ 复刻：
+   活动栏 + 资源管理器 + 标签页 + 面包屑 + 代码区 + 缩略图 + 底部面板 + 状态栏。
+   配色为 Dark+ 的标准色值（#1e1e1e / #252526 / #007acc 等）。 */
+
+
+
+.editor{background:#1e1e1e;color:#d4d4d4}
+.vsc{flex:1;min-height:0;display:grid;grid-template-columns:48px 210px minmax(0,1fr)}
+
+/* 活动栏 */
+.vsc-activity{
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:6px 0;background:#333333;border-right:1px solid #252526;
+}
+.vsc-activity .grow{flex:1}
+.vsc-activity button{
+  width:48px;height:44px;display:grid;place-items:center;
+  color:#8a8a8a;border-left:2px solid transparent;
+}
+.vsc-activity button svg{width:22px;height:22px}
+.vsc-activity button:hover{color:#e7e7e7}
+.vsc-activity button[aria-pressed="true"]{color:#ffffff;border-left-color:#ffffff}
+
+/* 侧栏 */
+.vsc-side{display:flex;flex-direction:column;min-width:0;background:#252526;border-right:1px solid #1e1e1e}
+.vsc-side-head{
+  display:flex;align-items:center;gap:8px;height:35px;padding:0 12px;
+  font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#bbbbbb;
+}
+.vsc-side-head .vsc-more{margin-left:auto;color:#8a8a8a;letter-spacing:0}
+.vsc-side-body{flex:1;min-height:0;overflow:auto;padding-bottom:8px}
+.vsc-tree{list-style:none;margin:0;padding:0}
+.vsc-tree button{
+  width:100%;display:flex;align-items:center;gap:6px;
+  height:24px;padding:0 10px 0 14px;
+  font-size:13px;color:#cccccc;
+  min-width:0;
+}
+.vsc-tree button:hover{background:#2a2d2e}
+.vsc-tree button[aria-current="true"]{background:#37373d;color:#ffffff}
+.vsc-tree .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vsc-tree .ln{flex:none;color:#8a8a8a;font:11px var(--mono)}
+.vsc-tree .lvl{flex:none;width:2px;height:12px;border-radius:1px;background:#4b4b4b}
+.vsc-tree .ico{flex:none;width:14px;height:14px;color:#8a8a8a}
+.vsc-tree .p-empty{padding:10px 12px;color:#8a8a8a;font-size:12px;line-height:1.5}
+
+/* 主区 */
+.vsc-main{position:relative;min-width:0;display:flex;flex-direction:column;background:#1e1e1e}
+
+/* 标签页 */
+.vsc-tabs{display:flex;height:35px;background:#252526;overflow:auto;border-bottom:1px solid #1e1e1e}
+.vsc-tab{
+  display:flex;align-items:center;gap:7px;
+  padding:0 10px;min-width:0;max-width:200px;
+  background:#2d2d2d;color:#9d9d9d;font-size:13px;
+  border-right:1px solid #252526;border-top:1px solid transparent;
+}
+.vsc-tab .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vsc-tab .ic{flex:none;width:13px;height:13px;color:#519aba}
+.vsc-tab.is-active{background:#1e1e1e;color:#ffffff;border-top-color:#007acc}
+.vsc-tab:hover{color:#e7e7e7}
+.vsc-tab .x{flex:none;margin-left:4px;color:#8a8a8a;font-size:14px}
+.vsc-tab .x:hover{color:#fff}
+
+/* 查找命中高亮（CSS Custom Highlight API；不支持时只高亮当前项） */
+::highlight(find-match){
+  background:rgba(204,102,0,.38);
+  color:inherit;
+}
+::highlight(find-current){
+  background:#cc6600;
+  color:#fff;
+}
+
+/* 查找条：贴在编辑区右上角 */
+.findbar{
+  position:absolute;right:24px;top:96px;z-index:12;
+  display:flex;align-items:center;gap:4px;
+  padding:6px 7px;border-radius:6px;
+  background:#252526;border:1px solid #454545;
+  box-shadow:0 6px 20px -8px rgba(0,0,0,.8);
+}
+.findbar[hidden]{display:none}
+.findbar input{
+  width:190px;padding:3px 7px;border-radius:3px;
+  background:#3c3c3c;border:1px solid #3c3c3c;
+  color:#e7e7e7;font:12px/1.4 var(--mono);outline:none;
+}
+.findbar input:focus{border-color:#007acc}
+.findbar .find-count{
+  min-width:48px;text-align:center;font:11px var(--mono);color:#9d9d9d;
+}
+.findbar .find-count.none{color:#f48771}
+.findbar button{
+  width:24px;height:22px;border-radius:3px;
+  color:#cccccc;font-size:13px;line-height:1;
+  display:grid;place-items:center;
+}
+.findbar button:hover{background:#3c3c3c;color:#fff}
+.findbar button.on{background:#007acc;color:#fff}
+
+/* 工具栏 */
+.vsc-toolbar{
+  flex:none;display:flex;align-items:center;gap:6px;
+  height:34px;padding:0 10px;
+  background:#252526;border-bottom:1px solid #1e1e1e;
+}
+.vsc-toolbar .grow{flex:1}
+.vsc-toolbar button{
+  padding:4px 10px;border-radius:4px;font-size:12px;
+  color:#cccccc;background:#2d2d2d;border:1px solid #3c3c3c;
+}
+.vsc-toolbar button:hover{background:#37373d;border-color:#007acc;color:#fff}
+.vsc-toolbar button:active{background:#007acc;border-color:#007acc;color:#fff}
+
+/* 面包屑 */
+.vsc-crumb{
+  flex:none;height:22px;display:flex;align-items:center;gap:6px;
+  padding:0 14px;background:#1e1e1e;color:#a9a9a9;font-size:12px;
+  border-bottom:1px solid #252526;
+}
+.vsc-crumb b{color:#d4d4d4;font-weight:400}
+
+/* 代码区 */
+.vsc-editor{flex:1;min-height:0;display:flex;background:#1e1e1e;position:relative}
+.gutter{
+  flex:none;width:56px;overflow:hidden;
+  padding:10px 10px 40vh 0;text-align:right;
+  color:#858585;font:13px/1.5 var(--mono);font-variant-numeric:tabular-nums;
+  user-select:none;background:#1e1e1e;
+}
+.gutter i{display:block}
+.gutter i.err{color:#f48771}
+.gutter i.warn{color:#cca700}
+.code-wrap{position:relative;flex:1;min-width:0;overflow:hidden}
+.highlight,.code-input{
+  margin:0;position:absolute;inset:0;
+  padding:10px 16px 40vh;
+  font:13px/1.5 var(--mono);
+  tab-size:4;-moz-tab-size:4;
+  white-space:pre;overflow:auto;border:0;
+}
+.highlight{pointer-events:none;color:#d4d4d4;overflow:hidden}
+/* 可编辑层：文字与配色在同一层，光标就在文字里 */
+.code-input{
+  resize:none;outline:none;background:#1e1e1e;
+  color:#d4d4d4;caret-color:#ffffff;
+  white-space:pre;
+}
+.code-input::selection{background:#264f78;color:#fff}
+.code-input *::selection{background:#264f78;color:#fff}
+
+/* Dark+ 语法色 */
+.t-cmt{color:#6a9955}
+.t-str{color:#ce9178}
+.t-tag{color:#569cd6}
+.t-kw{color:#569cd6}
+.t-pos,.t-tr{color:#4ec9b0}
+.t-lab{color:#dcdcaa}
+.t-num{color:#b5cea8}
+.t-py{color:#c586c0}
+
+/* 缩略图 */
+.vsc-minimap{
+  flex:none;width:64px;background:#1e1e1e;
+  border-left:1px solid #252526;opacity:.75;
+}
+
+/* 底部面板 */
+.vsc-panel{
+  flex:none;height:132px;display:flex;flex-direction:column;
+  background:#1e1e1e;border-top:1px solid #252526;
+}
+.vsc-panel-head{
+  flex:none;display:flex;align-items:center;gap:4px;height:30px;padding:0 8px;
+  border-bottom:1px solid #252526;
+}
+.vsc-panel-head button{
+  padding:0 8px;height:30px;font-size:12px;color:#9d9d9d;
+  border-bottom:1px solid transparent;
+}
+.vsc-panel-head button:hover{color:#e7e7e7}
+.vsc-panel-head button.is-on{color:#e7e7e7;border-bottom-color:#007acc}
+.vsc-panel-head button b{
+  margin-left:4px;padding:1px 5px;border-radius:8px;
+  background:#4d4d4d;font-size:10px;font-weight:600;
+}
+.vsc-panel-head .grow{flex:1}
+.vsc-panel-x{font-size:15px;color:#8a8a8a}
+.vsc-panel-list{flex:1;min-height:0;overflow:auto;list-style:none;margin:0;padding:4px 0}
+.vsc-panel-list li button{
+  width:100%;display:flex;align-items:flex-start;gap:8px;
+  padding:3px 12px;font-size:12.5px;color:#cccccc;line-height:1.5;
+}
+.vsc-panel-list li button:hover{background:#2a2d2e}
+.vsc-panel-list .badge{flex:none;margin-top:5px;width:6px;height:6px;border-radius:50%}
+.vsc-panel-list .badge.err{background:#f48771}
+.vsc-panel-list .badge.warn{background:#cca700}
+.vsc-panel-list .badge.info{background:#75beff}
+.vsc-panel-list .msg{min-width:0}
+.vsc-panel-list .msg b{color:#8a8a8a;font:11px var(--mono);margin-right:6px}
+.vsc-panel-list .p-empty{padding:10px 12px;color:#8a8a8a;font-size:12px;margin:0}
+.vsc-snips{flex:1;min-height:0;overflow:auto;padding:8px 12px}
+.snip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+.snip-grid button{
+  padding:5px 8px;border-radius:4px;
+  background:#2d2d2d;border:1px solid #3c3c3c;
+  font-size:12px;color:#cccccc;text-align:left;
+}
+.snip-grid button:hover{background:#37373d;border-color:#007acc;color:#fff}
+
+/* 状态栏 */
+.vsc-status{
+  flex:none;display:flex;align-items:center;gap:14px;height:22px;padding:0 10px;
+  background:#007acc;color:#ffffff;font:11.5px var(--mono);
+}
+.vsc-status .grow{flex:1}
+.vsc-status .flash{opacity:0;transition:opacity .3s ease}
+.vsc-status .flash.on{opacity:1}
+
+@media (max-width:1040px){
+  .vsc{grid-template-columns:48px 180px minmax(0,1fr)}
+  .vsc-minimap{display:none}
+}
+@media (max-width:760px){
+  .vsc{grid-template-columns:44px minmax(0,1fr)}
+  .vsc-side{display:none}
+}
+
+/* ============================ 预览播放器 ============================
+   版面参数直接取自官方 the_question/game/gui.rpy：
+     分辨率 1280×720 · 文本框高 185 · 名字 x=240 y=0 · 台词 x=268 y=50 宽 744
+     选项按钮宽 790、间距 22、文字 idle #cccccc / hover #ffffff
+     主色 accent #cc6600 · 正文 #ffffff · 字号 22 / 名字 30
+   用 1280×720 的固定画布再等比缩放，保证在浏览器里比例与官方一致。 */
+.player{
+  position:fixed;inset:0;z-index:90;background:#0b0d10;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.pl-frame{
+  position:relative;width:1280px;height:720px;
+  transform-origin:center center;
+  box-shadow:0 30px 80px -40px #000;
+  overflow:hidden;background:#000;
+}
+.pl-stage{position:absolute;inset:0;transition:background .4s ease;background:#14181c;overflow:hidden}
+.pl-bgname{
+  position:absolute;right:24px;top:16px;font-size:13px;color:rgba(255,255,255,.34);
+  font-family:var(--mono);letter-spacing:.04em;
+}
+.pl-sprites{position:absolute;inset:0;pointer-events:none}
+/* 立绘：官方是透明 PNG（sylvie green/blue × normal/smile/surprised/giggle），
+   这里没有素材，用同色系的剪影块 + 属性名代替，位置按「居中、底边贴地」。 */
+.pl-sprite{
+  position:absolute;left:50%;bottom:0;transform:translateX(-50%);
+  width:300px;height:78%;
+  border-radius:160px 160px 0 0;
+  display:grid;place-items:end center;padding-bottom:26px;
+  font-size:14px;color:rgba(255,255,255,.72);letter-spacing:.04em;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.pl-sprite.green{background:linear-gradient(180deg,rgba(120,180,120,.34),rgba(50,90,55,.16))}
+.pl-sprite.blue{background:linear-gradient(180deg,rgba(120,150,210,.34),rgba(45,60,110,.16))}
+.pl-sprite.other{background:linear-gradient(180deg,rgba(200,170,120,.30),rgba(90,70,40,.16))}
+
+.pl-dim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .25s ease}
+.pl-dim.on{opacity:1}
+
+/* 文本框：高 185，贴底 */
+.pl-box{
+  position:absolute;left:0;right:0;bottom:0;height:185px;
+  background:linear-gradient(180deg,rgba(12,15,18,.86),rgba(8,10,12,.94));
+  border-top:1px solid rgba(255,255,255,.10);
+  cursor:pointer;
+}
+.pl-box:focus-visible{outline:2px solid #cc6600;outline-offset:-2px}
+/* 名字框：x=240 y=0，落在文本框上沿 */
+.pl-namebox{
+  position:absolute;left:240px;top:-14px;min-width:120px;height:44px;
+  display:flex;align-items:center;padding:0 18px;
+  background:rgba(20,24,28,.92);
+  border:1px solid rgba(204,102,0,.55);
+  border-radius:6px;
+}
+.pl-name{font-size:30px;line-height:1;color:#cc6600;font-weight:600}
+.pl-text{
+  position:absolute;left:268px;top:50px;width:744px;
+  font-size:22px;line-height:1.55;color:#ffffff;
+  white-space:pre-wrap;
+}
+
+/* 选项：宽 790、间距 22、文字 22px */
+.pl-menu{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:790px;display:flex;flex-direction:column;gap:22px;z-index:2;
+}
+.pl-menu .pl-cap{
+  margin:0 0 6px;text-align:center;font-size:22px;color:#ffffff;
+  text-shadow:0 2px 8px rgba(0,0,0,.8);
+}
+.pl-menu button{
+  height:auto;min-height:52px;padding:5px 100px;
+  background:rgba(18,22,26,.72);
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:6px;
+  font-size:22px;color:#cccccc;text-align:center;
+  transition:color .16s ease,border-color .16s ease,background .16s ease;
+}
+.pl-menu button:hover{
+  color:#ffffff;border-color:#e0a366;background:rgba(204,102,0,.22);
+}
+.pl-menu button b{display:none}
+
+/* 底部工具条 */
+.pl-bar{
+  position:absolute;left:0;right:0;bottom:0;height:40px;padding:0 16px;
+  display:flex;align-items:center;gap:14px;
+  background:rgba(10,12,15,.92);border-top:1px solid rgba(255,255,255,.08);
+  font-size:12.5px;color:#9fb0bd;
+}
+.pl-bar .grow{flex:1}
+.pl-badge{
+  padding:3px 9px;border-radius:999px;
+  background:rgba(204,102,0,.18);border:1px solid rgba(204,102,0,.45);
+  color:#e8b27a;
+}
+.pl-close{
+  padding:4px 10px;border-radius:6px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+  color:#d8e2ea;font-size:12.5px;
+}
+.pl-close:hover{background:#cc6600;border-color:#cc6600;color:#fff}
+
+/* ============================ 手机适配 ============================
+   不做竖屏提示：竖着拿手机时把整页旋转 90° 显示，等于永远横屏。
+   旋转后逻辑宽度 = 100vh、逻辑高度 = 100vw，所以下面的尺寸按
+   “约 840×390” 的横屏小窗来配（两栏、小字、可滚动）。 */
+/* 竖屏：整页转 90°。尺寸由 JS 用 visualViewport 算出来写进行内样式，
+   这里只兜底（不支持 JS 时用 vh/vw）。 */
+html.rotated{overflow:hidden}
+html.rotated body{overflow:hidden}
+/* 真正被旋转的是这个包裹层：iOS 上转 body 会被忽略 */
+#rotWrap{width:100%;height:100%}
+html.rotated #rotWrap{
+  position:fixed;
+  transform-origin:0 0;
+  transform:rotate(90deg);
+  overflow:hidden;
+}
+@media (max-width:980px){
+  .set-wrap{padding:20px 18px 18px}
+  .set-title{font-size:26px}
+  .set-back{font-size:26px}
+}
+@media (max-height:560px){
+  /* 手机横屏（360~430 高）：恢复两栏并压小字号 */
+  .lap{padding:10px 12px 0;gap:0;grid-template-columns:minmax(0,44%) minmax(0,1fr);overflow:auto}
+  .col-left{padding-right:16px}
+  .col-right{padding-left:14px}
+  .h-row h1{font-size:24px}
+  .proj-list{max-height:38vh}
+  .proj-list button,.grid2 button{font-size:14px;padding:2px 8px}
+  .right-head h2{font-size:18px}
+  .rblock h3{font-size:14px}
+  .launch{font-size:24px}
+  .lap-foot{padding:4px 12px 8px;font-size:12px}
+  .set-wrap{padding:12px 12px 10px}
+  .set-title{font-size:20px}
+  .vsc-panel{height:84px}
+  .vsc-tabs{height:28px}
+  .vsc-crumb{height:18px;font-size:11px}
+  .vsc-status{height:18px;font-size:10.5px}
+  .editor .code-input,.editor .highlight{font-size:12px}
+  .editor .gutter{font-size:12px;width:44px}
+}
+html{-webkit-text-size-adjust:100%}
+.proj-list button,.grid2 button,.set-nav button,.vsc-tree button{touch-action:manipulation}
+
+/* 弹层 */
+.dlg{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:rgba(38,51,63,.34)}
+.dlg .box{width:min(420px,calc(100vw - 40px));background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;box-shadow:0 24px 60px -30px rgba(30,40,50,.55)}
+.dlg h2{margin:0 0 10px;font-size:15px;font-weight:600}
+.dlg p{margin:0;color:var(--ink-2);font-size:13.5px;line-height:1.6}
+.dlg textarea{width:100%;height:220px;margin-top:10px;padding:10px;border-radius:6px;border:1px solid var(--line);background:#fbfbfb;color:var(--ink);font:12.5px/1.6 var(--mono);resize:vertical}
+.dlg input{width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--line);background:#fbfbfb;color:var(--ink);font:13px var(--mono)}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.dlg .row button{padding:6px 12px;border-radius:6px;border:1px solid var(--line);font-size:12.5px}
+.dlg .row button.primary{background:#eaf3f8;border-color:#bcd6e6;color:#2f6a8d}
+/* ===== 竖屏（整页旋转后）专用布局：放在最后，优先级最高 ===== */
+html.rotated .lap{
+    grid-template-columns:minmax(0,44%) minmax(0,1fr);
+    padding:10px 14px 0;gap:0;overflow:auto;
+}
+  html.rotated .col-left {padding-right:16px}
+  html.rotated .col-right {padding-left:14px}
+  html.rotated .h-row h1 {font-size:26px}
+  html.rotated .h-row .refresh {font-size:13px}
+  html.rotated .proj-list {max-height:36vh}
+  html.rotated .proj-list button, html.rotated .grid2 button {font-size:15px;padding:3px 8px}
+  html.rotated .right-head h2 {font-size:19px}
+  html.rotated .rblock h3 {font-size:15px}
+  html.rotated .launch {font-size:26px}
+  html.rotated .lap-foot {padding:4px 14px 8px;font-size:12px}
+  html.rotated .lap-foot .row {gap:14px}
+
+  /* 设置页 */
+  html.rotated .set-wrap {padding:14px 14px 10px}
+  html.rotated .set-title {font-size:22px}
+  html.rotated .set-cols {grid-template-columns:190px minmax(0,1fr);gap:16px;min-height:0}
+  html.rotated .set-nav button {font-size:15px;height:30px;line-height:30px}
+  html.rotated .set-main, html.rotated .set-h {font-size:16px}
+  html.rotated .set-item, html.rotated .set-check, html.rotated .set-langs {padding-left:14px}
+  html.rotated .set-langs {grid-template-columns:1fr 1fr}
+  html.rotated .set-langs button {font-size:14px;height:32px;line-height:32px}
+  html.rotated .set-back {font-size:22px}
+  html.rotated .set-foot {font-size:12px;gap:12px}
+
+  /* 编辑器：竖屏旋转后逻辑宽度约 844，侧栏留着太挤，直接收掉 */
+  html.rotated .vsc {grid-template-columns:44px minmax(0,1fr)}
+  html.rotated .vsc-tabs {overflow-x:auto}
+  html.rotated .code-wrap, html.rotated .highlight, html.rotated .code-input {min-width:0}
+  html.rotated .vsc-side {display:none}
+  html.rotated .vsc-minimap {display:none}
+  html.rotated .vsc-panel {height:88px}
+  html.rotated .vsc-tabs {height:28px}
+  html.rotated .vsc-crumb {height:18px;font-size:11px}
+  html.rotated .vsc-status {height:18px;font-size:10.5px}
+  html.rotated .vsc-activity button {height:34px}
+  html.rotated .vsc-activity button svg {width:18px;height:18px}
+  html.rotated .editor .code-input, html.rotated .editor .highlight {font-size:12px;padding-top:6px}
+  html.rotated .editor .gutter {font-size:12px;padding-top:6px;width:44px}
+
+
+/* 代码区一律用「原生可见输入」：
+   透明 textarea + 底层高亮层这套只要有一帧没刷上，光标还在闪但字看不见。
+   这里改成 textarea 自己显示文字，高亮层只保留给以后需要时启用。 */
+.pane-code .highlight,.highlight{display:none !important}
+.code-input{
+  color:#d4d4d4;
+  caret-color:#ffffff;
+  background:#1e1e1e;
+}
+/* 注意：这里不能写 -webkit-text-fill-color —— 它会继承并盖掉语法配色 */
+.code-input::selection{background:#264f78;color:#fff}
+.code-input:focus{outline:none}
+
+/* ===== 触屏字号（放最后，压过基础 13px）===== */
+/* 触屏（iOS/Android）：输入框字号必须 ≥16px。
+   iOS Safari 对 <16px 的输入框一聚焦就强制放大页面，
+   放大后旋转布局就散了，看起来像「完全不能编辑」。
+   代码区、语法高亮、行号三处必须同字号同行高，否则行号错位。 */
+@media (pointer: coarse){
+  .gutter{font-size:16px;line-height:1.5;width:52px;padding:8px 8px 24vh 0}
+  /* iOS 上「透明文字 textarea + 底层高亮 pre」经常导致键盘不弹或看不到字，
+     触屏直接让 textarea 自己显示文字，隐藏高亮层。 */
+  .highlight{display:none !important}
+  .code-input{
+    font-size:16px;line-height:1.5;padding:8px 12px 24vh;
+    color:#d4d4d4;caret-color:#ffffff;background:#1e1e1e;
+    white-space:pre;
+    -webkit-user-select:text;user-select:text;
+  }
+  .code-input::selection{background:#264f78;color:#fff}
+}
+
+</style>
+</head>
+<body>
+
+<!-- ======================== 启动器 ======================== -->
+<div class="view launcher" id="viewLauncher">
+  <div class="lap">
+    <section class="col-left">
+      <div class="h-row">
+        <h1>项目：</h1>
+        <button type="button" class="refresh" id="btnRefresh">刷新</button>
+      </div>
+      <hr class="rule-d">
+      <ul class="proj-list" id="projList"></ul>
+      <hr class="rule-d">
+      <button type="button" class="new-proj" id="btnNewProj">+ 创建新项目</button>
+    </section>
+
+    <section class="col-right">
+      <div class="right-head">
+        <h2 id="activeName">script.rpy</h2>
+        <span class="tag">活跃项目</span>
+      </div>
+
+      <div class="right-body">
+        <div class="rblock">
+          <h3>打开目录</h3>
+          <hr class="rule-d">
+          <ul class="grid2" id="dirGrid"></ul>
+        </div>
+        <div class="rblock">
+          <h3>编辑文件</h3>
+          <hr class="rule-d">
+          <ul class="grid2" id="editGrid"></ul>
+        </div>
+        <div class="rblock">
+          <h3>操作</h3>
+          <hr class="rule-d">
+          <ul class="grid2" id="opsGrid"></ul>
+        </div>
+      </div>
+
+      <div class="right-foot">
+        <button type="button" class="launch" id="btnLaunch" title="预览运行脚本（不是 Ren'Py 引擎）">启动项目</button>
+      </div>
+    </section>
+  </div>
+
+  <footer class="lap-foot">
+    <div class="row">
+      <a href="https://www.renpy.org/doc/html/" target="_blank" rel="noopener noreferrer">说明文档</a>
+      <a href="https://www.renpy.org/" target="_blank" rel="noopener noreferrer">Ren'Py 官方网站</a>
+      <span class="ver">Ren'Py 8.6.2</span>
+      <span class="spacer"></span>
+      <button type="button" data-act="update">更新</button>
+      <button type="button" data-act="settings">设置</button>
+      <button type="button" data-act="quit">退出</button>
+    </div>
+    <div class="row">
+      <a class="sponsor" href="https://www.renpy.org/sponsors.html" target="_blank" rel="noopener noreferrer">Ren'Py 赞助者信息</a>
+    </div>
+  </footer>
+</div>
+
+<!-- ======================== 编辑器 ======================== -->
+<div class="view settings" id="viewSettings" hidden>
+  <div class="set-wrap">
+    <h1 class="set-title">启动器设置</h1>
+    <div class="set-rule"></div>
+    <div class="set-cols">
+      <nav class="set-nav" id="setNav">
+        <button type="button" data-sec="general" aria-current="true">一般</button>
+        <button type="button" data-sec="options">选项</button>
+        <button type="button" data-sec="theme">主题</button>
+        <button type="button" data-sec="libs">安装库</button>
+        <button type="button" data-sec="actions">操作</button>
+        <button type="button" data-sec="lint">Lint</button>
+      </nav>
+      <section class="set-main" id="setMain"></section>
+    </div>
+    <div class="set-bottom">
+      <button type="button" class="set-back" id="setBack">返回</button>
+      <div class="set-rule"></div>
+      <div class="set-foot">
+        <span>说明文档</span>
+        <span>Ren'Py 官方网站</span>
+        <span>Ren'Py 8.6.2</span>
+        <span class="grow"></span>
+        <span class="dim">更新</span>
+        <span class="dim">设置</span>
+        <span class="dim">退出</span>
+      </div>
+      <div class="set-sponsor">Ren'Py 赞助者信息</div>
+    </div>
+  </div>
+</div>
+
+<div class="view editor" id="viewEditor" hidden>
+  <div class="vsc">
+    <!-- 活动栏：资源管理器 / 大纲 / 问题 / 返回启动器 -->
+    <nav class="vsc-activity" aria-label="视图切换">
+      <button type="button" data-panel="files" aria-pressed="true" title="资源管理器">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3Z"/></svg>
+      </button>
+      <button type="button" data-panel="outline" aria-pressed="false" title="大纲">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7"/></svg>
+      </button>
+      <button type="button" data-panel="problems" aria-pressed="false" title="问题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16h.01"/></svg>
+      </button>
+      <span class="grow"></span>
+      <button type="button" id="btnBack" title="返回启动器">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+    </nav>
+
+    <!-- 侧栏 -->
+    <aside class="vsc-side">
+      <div class="vsc-side-head"><span id="sideTitle">资源管理器</span><span class="vsc-more">···</span></div>
+      <div class="vsc-side-body">
+        <ul class="vsc-tree" id="fileList"></ul>
+        <ul class="vsc-tree" id="outlineList" hidden></ul>
+      </div>
+    </aside>
+
+    <!-- 主区 -->
+    <main class="vsc-main">
+      <div class="vsc-tabs" id="vscTabs"></div>
+
+      <!-- 工具栏：新建 / 导入 / 保存 / 导出 -->
+      <div class="vsc-toolbar">
+        <button type="button" id="btnNewFile" title="在当前项目里新建一个 .rpy">＋ 新建文件</button>
+        <button type="button" id="btnImport" title="导入本机的 .rpy / .txt">导入文件</button>
+        <button type="button" id="btnImportDir" title="把整个文件夹读成一个项目">导入文件夹</button>
+        <span class="grow"></span>
+        <button type="button" id="btnSave" title="保存到浏览器（Ctrl+S）">保存</button>
+        <button type="button" id="btnExport" title="下载当前文件">导出</button>
+        <button type="button" id="btnFind" title="查找（Ctrl+F）">查找</button>
+      </div>
+
+      <input type="file" id="fileInput" accept=".rpy,.txt" multiple hidden>
+      <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+
+      <div class="vsc-crumb" id="vscCrumb"></div>
+
+      <!-- 查找：Ctrl+F 打开 -->
+      <div class="findbar" id="findBar" hidden>
+        <input type="text" id="findInput" placeholder="查找…" autocomplete="off" spellcheck="false">
+        <span class="find-count" id="findCount">0/0</span>
+        <button type="button" id="findPrev" title="上一个（Shift+Enter）">↑</button>
+        <button type="button" id="findNext" title="下一个（Enter）">↓</button>
+        <button type="button" id="findCase" title="区分大小写">Aa</button>
+        <button type="button" id="findClose" title="关闭（Esc）">×</button>
+      </div>
+
+      <div class="vsc-editor">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="code-wrap">
+          <div class="code-input" id="code" contenteditable="true" spellcheck="false"
+               autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"
+               aria-label="Ren'Py 脚本源码"></div>
+        </div>
+        <canvas class="vsc-minimap" id="minimap" width="64" height="600" aria-hidden="true"></canvas>
+      </div>
+
+      <section class="vsc-panel" id="vscPanel">
+        <div class="vsc-panel-head">
+          <button type="button" class="is-on" data-panel-tab="problems">问题 <b id="problemCount">0</b></button>
+          <button type="button" data-panel-tab="snips">片段</button>
+          <span class="grow"></span>
+          <button type="button" id="panelClose" class="vsc-panel-x" title="收起面板">×</button>
+        </div>
+        <ul class="vsc-panel-list" id="problemList"></ul>
+        <div class="vsc-snips" id="snipsBox" hidden>
+          <div class="snip-grid" id="snipGrid"></div>
+        </div>
+      </section>
+
+      <footer class="vsc-status">
+        <span id="stPos">行 1，列 1</span>
+        <span id="stChars">0 字</span>
+        <span id="stLabels">0 个 label</span>
+        <span class="grow"></span>
+        <span class="flash" id="stFlash">已保存</span>
+        <span>UTF-8</span>
+        <span>Ren'Py</span>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ======================== 预览播放器 ========================
+     「启动项目」在官方启动器里是运行游戏。网页里跑不了 Ren'Py 引擎
+     （Python + pygame），这里做一个**预览播放器**：真的按 label / jump /
+     call / menu / say 的顺序走一遍脚本，用色块代替图片，用来验证剧情流程。
+     它不是引擎，跑不了 Python、ATL、screen 语言。 -->
+<section class="player" id="player" hidden>
+  <div class="pl-frame" id="plFrame">
+    <div class="pl-stage" id="plStage">
+      <div class="pl-bgname" id="plBgName"></div>
+      <div class="pl-sprites" id="plSprites"></div>
+      <div class="pl-dim" id="plDim"></div>
+      <div class="pl-menu" id="plMenu" hidden></div>
+      <div class="pl-box" id="plBox" role="button" tabindex="0" aria-label="下一句">
+        <div class="pl-namebox"><div class="pl-name" id="plName"></div></div>
+        <div class="pl-text" id="plText"></div>
+      </div>
+    </div>
+  </div>
+  <div class="pl-bar">
+    <span class="pl-badge">预览 · 不是 Ren'Py 引擎</span>
+    <span class="pl-hint" id="plHint">点击 / 空格 继续 · Esc 退出</span>
+    <span class="grow"></span>
+    <button type="button" class="pl-close" id="plClose" aria-label="退出预览">退出预览 ×</button>
+  </div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ======================== 预览播放器 ========================
+     「启动项目」在官方启动器里是运行游戏。网页里跑不了 Ren'Py 引擎
+     （Python + pygame），这里做一个**预览播放器**：真的按 label / jump /
+     call / menu / say 的顺序走一遍脚本，用色块代替图片，用来验证剧情流程。
+     它不是引擎，跑不了 Python、ATL、screen 语言。 -->
+<section class="player" id="player" hidden>
+  <div class="pl-stage" id="plStage">
+    <div class="pl-badge">预览 · 不是 Ren'Py 引擎</div>
+    <div class="pl-chips" id="plChips"></div>
+    <div class="pl-bgname" id="plBgName"></div>
+  </div>
+  <div class="pl-menu" id="plMenu" hidden></div>
+  <div class="pl-box" id="plBox" role="button" tabindex="0" aria-label="下一句">
+    <div class="pl-name" id="plName"></div>
+    <div class="pl-text" id="plText"></div>
+    <div class="pl-hint" id="plHint">点击 / 空格 继续 · Esc 退出</div>
+  </div>
+  <button type="button" class="pl-close" id="plClose" aria-label="退出预览">×</button>
+</section>
+
+<div class="dlg" id="dlg" hidden>
+  <div class="box">
+    <h2 id="dlgTitle">创建新项目</h2>
+    <p id="dlgDesc" hidden></p>
+    <input id="dlgInput" type="text" value="script.rpy" spellcheck="false">
+    <textarea id="dlgArea" spellcheck="false" hidden></textarea>
+    <div class="row">
+      <button type="button" id="dlgCancel">取消</button>
+      <button type="button" class="primary" id="dlgOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ======================================================================
+     数据层：一个项目 = 若干 .rpy 文件，存 localStorage。
+     ====================================================================== */
+  var STORE = 'rpy-launcher-v1';
+
+  var DEMO = [
+    "# 这是一个可以直接跑的 Ren'Py 脚本示例",
+    "# 改完按 Ctrl+S 保存到浏览器，或点「导出」存成 .rpy",
+    '',
+    "define n = Character('奈奈', color='#ff9ec4')",
+    "define k = Character('我', color='#9ec4ff')",
+    '',
+    "image bg room = Solid('#1b1d21')",
+    "image nana smile = Solid('#2a2230')",
+    '',
+    'label start:',
+    '    scene bg room',
+    '    show nana smile at center',
+    '    n "今天也来写剧本吧。"',
+    '    k "嗯，先把开场写完。"',
+    '',
+    '    menu:',
+    '        "先写对话":',
+    '            jump cut_a',
+    '        "先写分支":',
+    '            jump cut_b',
+    '',
+    'label cut_a:',
+    '    n "那就从一句台词开始。"',
+    '    return',
+    '',
+    'label cut_b:',
+    '    n "分支先摆好，再填内容。"',
+    '    return'
+  ].join('\n');
+
+  var OPTIONS = [
+    "# options.rpy —— 游戏基础设置",
+    '',
+    'define config.name = _("我的 Ren\'Py 项目")',
+    'define config.version = "1.0"',
+    '',
+    'define gui.about = _("")',
+    '',
+    'define build.name = "my_project"',
+    '',
+    'define config.save_directory = "my_project-1"'
+  ].join('\n');
+
+  var GUI = [
+    "# gui.rpy —— 界面参数（节选）",
+    '',
+    'define gui.text_font = "DejaVuSans.ttf"',
+    'define gui.name_text_font = "DejaVuSans.ttf"',
+    'define gui.interface_text_font = "DejaVuSans.ttf"',
+    '',
+    'define gui.text_size = 33',
+    'define gui.name_text_size = 45',
+    '',
+    'define gui.accent_color = "#0099cc"',
+    'define gui.idle_color = "#888888"'
+  ].join('\n');
+
+  var SCREENS = [
+    "# screens.rpy —— 界面定义（节选）",
+    '',
+    'screen say(who, what):',
+    '    window:',
+    '        id "window"',
+    '',
+    '        if who is not None:',
+    '            text who id "who"',
+    '',
+    '        text what id "what"',
+    '',
+    '    ## 点击继续',
+    '    use quick_menu'
+  ].join('\n');
+
+  /* The Question —— Ren'Py 官方示范项目主脚本，原文取自官方文档。
+     字符串用 JSON.stringify 生成，反斜杠（\"）能原样保留。 */
+  var THE_QUESTION = "# The Question —— Ren'Py 官方示范项目的主脚本\n# 原文取自 Ren'Py 官方文档：https://www.renpy.org/doc/html/thequestion.html\n# 完整工程见 https://github.com/renpy/renpy/tree/master/the_question\n# 版权归 Ren'Py 作者所有，此处仅作为编辑器里可读可跑（预览）的示例。\n\n# Declare characters used by this game.\ndefine s = Character(_(\"Sylvie\"), color=\"#c8ffc8\")\ndefine m = Character(_(\"Me\"), color=\"#c8c8ff\")\n\n# This is a variable that is True if you've compared a VN to a book, and False\n# otherwise.\ndefault book = False\n\n# The game starts here.\nlabel start:\n\n    # Start by playing some music.\n    play music \"illurock.opus\"\n\n    scene bg lecturehall\n    with fade\n\n    \"It's only when I hear the sounds of shuffling feet and supplies being put away that I realize that the lecture's over.\"\n\n    \"Professor Eileen's lectures are usually interesting, but today I just couldn't concentrate on it.\"\n\n    \"I've had a lot of other thoughts on my mind...thoughts that culminate in a question.\"\n\n    \"It's a question that I've been meaning to ask a certain someone.\"\n\n    scene bg uni\n    with fade\n\n    \"When we come out of the university, I spot her right away.\"\n\n    show sylvie green normal\n    with dissolve\n\n    \"I've known Sylvie since we were kids. She's got a big heart and she's always been a good friend to me.\"\n\n    \"But recently... I've felt that I want something more.\"\n\n    \"More than just talking, more than just walking home together when our classes end.\"\n\n    menu:\n\n        \"As soon as she catches my eye, I decide...\"\n\n        \"To ask her right away.\":\n\n            jump rightaway\n\n        \"To ask her later.\":\n\n            jump later\n\nlabel rightaway:\n\n    show sylvie green smile\n\n    s \"Hi there! How was class?\"\n\n    m \"Good...\"\n\n    \"I can't bring myself to admit that it all went in one ear and out the other.\"\n\n    m \"Are you going home now? Wanna walk back with me?\"\n\n    s \"Sure!\"\n\n    scene bg meadow\n    with fade\n\n    \"After a short while, we reach the meadows just outside the neighborhood where we both live.\"\n\n    \"It's a scenic view I've grown used to. Autumn is especially beautiful here.\"\n\n    \"When we were children, we played in these meadows a lot, so they're full of memories.\"\n\n    m \"Hey... Umm...\"\n\n    show sylvie green smile\n    with dissolve\n\n    \"She turns to me and smiles. She looks so welcoming that I feel my nervousness melt away.\"\n\n    \"I'll ask her...!\"\n\n    m \"Ummm... Will you...\"\n\n    m \"Will you be my artist for a visual novel?\"\n\n    show sylvie green surprised\n\n    \"Silence.\"\n\n    \"She looks so shocked that I begin to fear the worst. But then...\"\n\n    show sylvie green smile\n\n    menu:\n\n        s \"Sure, but what's a \\\"visual novel?\\\"\"\n\n        \"It's a videogame.\":\n            jump game\n\n        \"It's an interactive book.\":\n            jump book\n\nlabel game:\n\n    m \"It's a kind of videogame you can play on your computer or a console.\"\n\n    m \"Visual novels tell a story with pictures and music.\"\n\n    m \"Sometimes, you also get to make choices that affect the outcome of the story.\"\n\n    s \"So it's like those choose-your-adventure books?\"\n\n    m \"Exactly! I've got lots of different ideas that I think would work.\"\n\n    m \"And I thought maybe you could help me...since I know how you like to draw.\"\n\n    m \"It'd be hard for me to make a visual novel alone.\"\n\n    show sylvie green normal\n\n    s \"Well, sure! I can try. I just hope I don't disappoint you.\"\n\n    m \"You know you could never disappoint me, Sylvie.\"\n\n    jump marry\n\nlabel book:\n\n    $ book = True\n\n    m \"It's like an interactive book that you can read on a computer or a console.\"\n\n    show sylvie green surprised\n\n    s \"Interactive?\"\n\n    m \"You can make choices that lead to different events and endings in the story.\"\n\n    s \"So where does the \\\"visual\\\" part come in?\"\n\n    m \"Visual novels have pictures and even music, sound effects, and sometimes voice acting to go along with the text.\"\n\n    show sylvie green smile\n\n    s \"I see! That certainly sounds like fun. I actually used to make webcomics way back when, so I've got lots of story ideas.\"\n\n    m \"That's great! So...would you be interested in working with me as an artist?\"\n\n    s \"I'd love to!\"\n\n    jump marry\n\nlabel marry:\n\n    scene black\n    with dissolve\n\n    \"And so, we become a visual novel creating duo.\"\n\n    scene bg club\n    with dissolve\n\n    \"Over the years, we make lots of games and have a lot of fun making them.\"\n\n    if book:\n\n        \"Our first game is based on one of Sylvie's ideas, but afterwards I get to come up with stories of my own, too.\"\n\n    \"We take turns coming up with stories and characters and support each other to make some great games!\"\n\n    \"And one day...\"\n\n    show sylvie blue normal\n    with dissolve\n\n    s \"Hey...\"\n\n    m \"Yes?\"\n\n    show sylvie blue giggle\n\n    s \"Will you marry me?\"\n\n    m \"What? Where did this come from?\"\n\n    show sylvie blue surprised\n\n    s \"Come on, how long have we been dating?\"\n\n    m \"A while...\"\n\n    show sylvie blue smile\n\n    s \"These last few years we've been making visual novels together, spending time together, helping each other...\"\n\n    s \"I've gotten to know you and care about you better than anyone else. And I think the same goes for you, right?\"\n\n    m \"Sylvie...\"\n\n    show sylvie blue giggle\n\n    s \"But I know you're the indecisive type. If I held back, who knows when you'd propose?\"\n\n    show sylvie blue normal\n\n    s \"So will you marry me?\"\n\n    m \"Of course I will! I've actually been meaning to propose, honest!\"\n\n    s \"I know, I know.\"\n\n    m \"I guess... I was too worried about timing. I wanted to ask the right question at the right time.\"\n\n    show sylvie blue giggle\n\n    s \"You worry too much. If only this were a visual novel and I could pick an option to give you more courage!\"\n\n    scene black\n    with dissolve\n\n    \"We get married shortly after that.\"\n\n    \"Our visual novel duo lives on even after we're married...and I try my best to be more decisive.\"\n\n    \"Together, we live happily ever after even now.\"\n\n    \"{b}Good Ending{/b}.\"\n\n    return\n\nlabel later:\n\n    \"I can't get up the nerve to ask right now. With a gulp, I decide to ask her later.\"\n\n    scene black\n    with dissolve\n\n    \"But I'm an indecisive person.\"\n\n    \"I couldn't ask her that day and I end up never being able to ask her.\"\n\n    \"I guess I'll never know the answer to my question now...\"\n\n    \"{b}Bad Ending{/b}.\"\n\n    return\n";
+
+  /* ---------------------------------------------------------------------
+     项目制：左栏列的是「项目」（对应一个游戏目录），不是单个文件。
+     每个项目自带 script.rpy / options.rpy / gui.rpy / screens.rpy，
+     点「启动项目」运行的是当前项目的游戏。
+     --------------------------------------------------------------------- */
+  function projectFiles(scriptText) {
+    return [
+      { name: 'script.rpy', text: scriptText },
+      { name: 'options.rpy', text: OPTIONS },
+      { name: 'gui.rpy', text: GUI },
+      { name: 'screens.rpy', text: SCREENS }
+    ];
+  }
+
+  function defaultProjects() {
+    return [
+      { name: 'The Question', dirs: ['game', 'base', 'images', 'gui'], files: projectFiles(THE_QUESTION) },
+      { name: '我的项目', dirs: ['game', 'base', 'images', 'audio', 'gui'], files: projectFiles(DEMO) }
+    ];
+  }
+
+  var PROJECTS = defaultProjects();
+  var activeProj = 0;
+  var files = PROJECTS[0].files;
+  var active = 0;
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORE);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (data && data.projects && data.projects.length) {
+          PROJECTS = data.projects.map(function (p) {
+            return {
+              name: String(p.name || '项目'),
+              dirs: Array.isArray(p.dirs) ? p.dirs.slice() : ['game', 'base', 'images', 'gui'],
+              files: (p.files || []).map(function (f) {
+                return { name: String(f.name || 'script.rpy'), text: String(f.text || '') };
+              })
+            };
+          }).filter(function (p) { return p.files.length; });
+          activeProj = Math.min(Math.max(0, data.activeProj | 0), PROJECTS.length - 1);
+          files = PROJECTS[activeProj].files;
+          active = Math.min(Math.max(0, data.active | 0), files.length - 1);
+          return;
+        }
+        /* 旧版存的是单层 files：迁移成一个项目 */
+        if (data && data.files && data.files.length) {
+          PROJECTS = [{
+            name: '我的项目',
+            dirs: ['game', 'base', 'images', 'gui'],
+            files: data.files.map(function (f) {
+              return { name: String(f.name || 'script.rpy'), text: String(f.text || '') };
+            })
+          }];
+          activeProj = 0;
+          files = PROJECTS[0].files;
+          active = Math.min(Math.max(0, data.active | 0), files.length - 1);
+          return;
+        }
+      }
+    } catch (e) { /* 用默认 */ }
+    PROJECTS = defaultProjects();
+    activeProj = 0;
+    files = PROJECTS[0].files;
+    active = 0;
+  }
+
+  function save() {
+    try {
+      PROJECTS[activeProj].files = files;
+      localStorage.setItem(STORE, JSON.stringify({ projects: PROJECTS, activeProj: activeProj, active: active }));
+    } catch (e) {}
+  }
+
+  function curProject() { return PROJECTS[activeProj] || { name: '项目', dirs: [], files: [] }; }
+
+  function current() { return files[active] || { name: 'script.rpy', text: '' }; }
+
+  function indexOfName(name) {
+    for (var i = 0; i < files.length; i++) if (files[i].name === name) return i;
+    return -1;
+  }
+
+  /* ======================================================================
+     DOM
+     ====================================================================== */
+  var $ = function (id) { return document.getElementById(id); };
+  var viewL = $('viewLauncher'), viewE = $('viewEditor'), viewS = $('viewSettings');
+  var projList = $('projList'), activeName = $('activeName');
+  var dirGrid = $('dirGrid'), editGrid = $('editGrid'), opsGrid = $('opsGrid');
+  var ta = $('code'), pre = $('highlight'), gutter = $('gutter');
+  var fileList = $('fileList'), outlineList = $('outlineList');
+  var problemList = $('problemList'), problemCount = $('problemCount'), snipGrid = $('snipGrid');
+  var stPos = $('stPos'), stChars = $('stChars'), stLabels = $('stLabels'), stFlash = $('stFlash');
+  var toastEl = $('toast');
+
+  /* 让 contenteditable 装成 textarea：value / selectionStart / setSelectionRange 都能用，
+     这样编辑器其余逻辑（Tab 缩进、跳行、snippets、undo）一行都不用改。 */
+  (function installEditorShims() {
+    try {
+      Object.defineProperty(ta, 'value', {
+        configurable: true,
+        get: function () { return readEditorText(ta); },
+        set: function (v) { renderEditor(ta, String(v == null ? '' : v)); }
+      });
+      Object.defineProperty(ta, 'selectionStart', {
+        configurable: true,
+        get: function () { return caretOffset(ta, false); }
+      });
+      Object.defineProperty(ta, 'selectionEnd', {
+        configurable: true,
+        get: function () { return caretOffset(ta, true); }
+      });
+      ta.setSelectionRange = function (a, b) { setCaret(ta, a, b == null ? a : b); };
+      ta.select = function () { setCaret(ta, 0, readEditorText(ta).length); };
+    } catch (e) { /* 某些浏览器不允许给元素加属性，退化为普通 div */ }
+  })();
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  /* ======================================================================
+     编辑内核（contenteditable 单层版）
+     ---------------------------------------------------------------------
+     和「透明 textarea + 高亮层」的区别：文字和配色在同一个可编辑节点里，
+     光标天然落在文字上，不存在"看得见光标看不见字"。
+     重绘时先记光标偏移，重绘完再放回去；输入法组字期间不重绘。
+     ====================================================================== */
+  function textNodesOf(el) {
+    var out = [], walker = document.createTreeWalker(el, 4 /* SHOW_TEXT */, null), node;
+    var pos = 0;
+    while ((node = walker.nextNode())) {
+      out.push({ node: node, start: pos, end: pos + node.nodeValue.length });
+      pos += node.nodeValue.length;
+    }
+    return { list: out, total: pos };
+  }
+
+  function caretOffset(el, useEnd) {
+    var sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount) return 0;
+    var r = sel.getRangeAt(0);
+    if (!el.contains(r.startContainer)) return 0;
+    var pre = r.cloneRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(useEnd ? r.endContainer : r.startContainer, useEnd ? r.endOffset : r.startOffset);
+    return pre.toString().length;
+  }
+
+  function setCaret(el, start, end) {
+    if (end == null) end = start;
+    var info = textNodesOf(el);
+    if (!info.list.length) { el.focus(); return; }
+    start = Math.max(0, Math.min(start, info.total));
+    end = Math.max(0, Math.min(end, info.total));
+    function pointAt(offset) {
+      for (var i = 0; i < info.list.length; i++) {
+        var t = info.list[i];
+        if (offset <= t.end || i === info.list.length - 1) {
+          return { node: t.node, off: Math.max(0, Math.min(t.node.nodeValue.length, offset - t.start)) };
+        }
+      }
+      var last = info.list[info.list.length - 1];
+      return { node: last.node, off: last.node.nodeValue.length };
+    }
+    var a = pointAt(start), b = pointAt(end);
+    var range = document.createRange();
+    range.setStart(a.node, a.off);
+    range.setEnd(b.node, b.off);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  /* 读纯文本：末尾我们总会多渲染一个换行，读回来要扣掉 */
+  function readEditorText(el) {
+    var t = el.textContent || '';
+    return t.charAt(t.length - 1) === '\n' ? t.slice(0, -1) : t;
+  }
+
+  /* 重绘：写高亮 HTML，保持光标与滚动位置 */
+  function renderEditor(el, text) {
+    var focused = document.activeElement === el;
+    var start = 0, end = 0;
+    if (focused) { start = caretOffset(el, false); end = caretOffset(el, true); }
+    var st = el.scrollTop, sl = el.scrollLeft;
+    el.innerHTML = highlightAll(text) + '\n';
+    el.scrollTop = st;
+    el.scrollLeft = sl;
+    if (focused) setCaret(el, Math.min(start, text.length), Math.min(end, text.length));
+    /* 节点换了，旧 Range 失效，重新挂一次命中高亮 */
+    if (typeof applyFindHighlight === 'function') {
+      try { applyFindHighlight(); } catch (e) {}
+    }
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 2400);
+  }
+
+  /* ======================================================================
+     语法着色（逐行）
+     ====================================================================== */
+  var KW = ('label jump call return menu if elif else while for in python ' +
+    'early init define default image scene show hide with play stop pause queue ' +
+    'voice window nvl transform style screen use at behind onlayer as expression ' +
+    'pass and or not True False None cls store use').split(' ');
+  var POS = ('left right center truecenter top bottom topleft topright ' +
+    'bottomleft bottomright offscreenleft offscreenright reset').split(' ');
+  var TR = ('dissolve fade vpunch hpunch move ease easein easeout zoomin zoomout ' +
+    'wipeleft wiperight irisin').split(' ');
+  var KW_SET = Object.create(null), POS_SET = Object.create(null), TR_SET = Object.create(null);
+  KW.forEach(function (k) { KW_SET[k] = 1; });
+  POS.forEach(function (k) { POS_SET[k] = 1; });
+  TR.forEach(function (k) { TR_SET[k] = 1; });
+
+  function span(cls, s) { return '<span class="' + cls + '">' + esc(s) + '</span>'; }
+
+  function paintString(raw) {
+    var q = raw.charAt(0), body = raw.slice(1, -1);
+    var out = '<span class="t-str">' + esc(q);
+    body.split(/(\{[^}]*\})/).forEach(function (part) {
+      if (!part) return;
+      if (part.charAt(0) === '{' && part.charAt(part.length - 1) === '}') {
+        out += '<span class="t-tag">' + esc(part) + '</span>';
+      } else out += esc(part);
+    });
+    return out + esc(q) + '</span>';
+  }
+
+  function highlightLine(line) {
+    var t = line;
+    if (!t) return '';
+    var mComment = /^(\s*)(#.*)$/.exec(t);
+    if (mComment) return esc(mComment[1]) + span('t-cmt', mComment[2]);
+
+    var out = '';
+    var head = /^(\s*)/.exec(t)[1];
+    out += esc(head);
+    var i = head.length;
+
+    if (t.charAt(i) === '$') {
+      var rest = t.slice(i), hash = rest.indexOf('#');
+      if (hash > 0) out += span('t-py', rest.slice(0, hash)) + span('t-cmt', rest.slice(hash));
+      else out += span('t-py', rest);
+      return out;
+    }
+
+    var mLab = /^label\s+([\w.]+)(\s*:)?/.exec(t.slice(i));
+    if (mLab) {
+      out += span('t-kw', 'label') + ' ' + span('t-lab', mLab[1]) + esc(mLab[2] || ':');
+      i += mLab[0].length;
+    }
+
+    while (i < t.length) {
+      var ch = t.charAt(i);
+      if (ch === '#') { out += span('t-cmt', t.slice(i)); break; }
+
+      if (ch === '"' || ch === "'") {
+        var j = i + 1;
+        while (j < t.length && t.charAt(j) !== ch) {
+          if (t.charAt(j) === '\\') j++;
+          j++;
+        }
+        var raw = t.slice(i, Math.min(j + 1, t.length));
+        out += paintString(raw);
+        i = Math.min(j + 1, t.length);
+        continue;
+      }
+
+      if (/[0-9]/.test(ch)) {
+        var mn = /^[0-9]+(\.[0-9]+)?/.exec(t.slice(i));
+        out += span('t-num', mn[0]);
+        i += mn[0].length;
+        continue;
+      }
+
+      if (/[A-Za-z_\u4e00-\u9fff]/.test(ch)) {
+        var mw = /^[A-Za-z_][\w.]*/.exec(t.slice(i));
+        if (!mw) { out += esc(ch); i++; continue; }
+        var wd = mw[0], base = wd.split('.')[0];
+        if (KW_SET[base]) out += span('t-kw', wd);
+        else if (POS_SET[base]) out += span('t-pos', wd);
+        else if (TR_SET[base]) out += span('t-tr', wd);
+        else out += esc(wd);
+        i += wd.length;
+        continue;
+      }
+
+      out += esc(ch);
+      i++;
+    }
+    return out;
+  }
+
+  function highlightAll(src) {
+    var lines = src.split('\n'), buf = [];
+    for (var i = 0; i < lines.length; i++) buf.push(highlightLine(lines[i]));
+    return buf.join('\n');
+  }
+
+  /* ======================================================================
+     静态检查
+     ====================================================================== */
+  /* 去掉行尾注释 —— 但 `#` 必须不在字符串里才算注释。
+     `define gui.accent_color = "#0099cc"` 这种行里 `#` 是颜色值的一部分，
+     简单用 replace(/#.*$/) 会把字符串切断，进而误报「引号没有闭合」。 */
+  function stripComment(line) {
+    var q = null;
+    for (var i = 0; i < line.length; i++) {
+      var c = line.charAt(i);
+      if (q) {
+        if (c === '\\') { i++; continue; }
+        if (c === q) q = null;
+      } else if (c === '"' || c === "'") {
+        q = c;
+      } else if (c === '#') {
+        return line.slice(0, i);
+      }
+    }
+    return line;
+  }
+
+  function analyze(text) {
+    var lines = text.split('\n'), problems = [];
+    var labels = Object.create(null), images = Object.create(null), jumps = [];
+
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i], lineNo = i + 1;
+      if (!ln.trim()) continue;
+
+      if (/^\t/.test(ln)) problems.push({ line: lineNo, level: 'err', msg: '用了 Tab 缩进，建议统一成 4 个空格' });
+      var indent = /^[ ]*/.exec(ln)[0].length;
+      if (indent % 4 !== 0) problems.push({ line: lineNo, level: 'warn', msg: '缩进 ' + indent + ' 空格，不是 4 的倍数' });
+
+      var noComment = stripComment(ln);
+      if (((noComment.match(/"/g) || []).length) % 2 === 1) problems.push({ line: lineNo, level: 'err', msg: '双引号没有闭合' });
+
+      var mLab = /^\s*label\s+([\w.]+)\s*:/.exec(ln);
+      if (mLab) {
+        var name = mLab[1];
+        if (labels[name.toLowerCase()]) problems.push({ line: lineNo, level: 'err', msg: 'label 重名：' + name });
+        labels[name.toLowerCase()] = lineNo;
+      }
+
+      var mImg = /^\s*image\s+([\w ]+)=/.exec(ln);
+      if (mImg) images[mImg[1].trim().toLowerCase()] = lineNo;
+
+      var mJ = /^\s*(jump|call)\s+([\w.]+)/.exec(ln);
+      if (mJ) jumps.push({ line: lineNo, name: mJ[2], kind: mJ[1] });
+
+      var mShow = /^\s*(show|scene)\s+([\w ]+?)(\s+at\s|\s+with\s|\s+as\s|$)/.exec(ln);
+      if (mShow) {
+        var im = mShow[2].trim().toLowerCase();
+        /* 只有本文件确实用 image 语句声明过图片时才提示；
+           否则自动图片（sylvie green smile 这种）会被逐条吐槽，噪音太大 */
+        if (Object.keys(images).length && im && !images[im] && !/^(bg|black|white|gray)$/.test(im)) {
+          problems.push({ line: lineNo, level: 'info', msg: '「' + im + '」没有对应的 image 定义（自动图片可忽略）' });
+        }
+      }
+
+      if (/^\s*menu\s*:/.test(ln)) {
+        /* 官方脚本里 menu: 与选项之间常有空行，找下一个非空行再判断缩进 */
+        var k2 = i + 1;
+        while (k2 < lines.length && !lines[k2].trim()) k2++;
+        var next = lines[k2] || '';
+        var menuIndent = /^[ ]*/.exec(ln)[0].length;
+        if (!next.trim() || /^[ ]{0,4}\S/.test(next) || /^[ ]*/.exec(next)[0].length <= menuIndent) {
+          problems.push({ line: lineNo, level: 'warn', msg: 'menu 后面需要缩进的选项块' });
+        }
+      }
+    }
+
+    jumps.forEach(function (j) {
+      var nm = j.name.toLowerCase();
+      if (nm.charAt(0) === '.') return;
+      if (!labels[nm]) problems.push({ line: j.line, level: 'err', msg: j.kind + ' 的目标不存在：' + j.name });
+    });
+
+    problems.sort(function (a, b) { return a.line - b.line; });
+    return { problems: problems, labels: Object.keys(labels).length };
+  }
+
+  function outline(text) {
+    var lines = text.split('\n'), out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var mLab = /^(\s*)label\s+([\w.]+)\s*:/.exec(lines[i]);
+      if (mLab) { out.push({ line: i + 1, name: mLab[2], kind: 'label' }); continue; }
+      if (/^\s*menu\s*:/.test(lines[i])) { out.push({ line: i + 1, name: 'menu', kind: 'menu' }); continue; }
+      var mScr = /^\s*screen\s+([\w]+)/.exec(lines[i]);
+      if (mScr) out.push({ line: i + 1, name: mScr[1], kind: 'screen' });
+    }
+    return out;
+  }
+
+  /* 提取对话：说话人 + 台词。用于「操作 → 提取对话」。 */
+  function extractDialogue(text) {
+    var out = [];
+    text.split('\n').forEach(function (ln, i) {
+      var m = /^\s*(?:([A-Za-z_][\w.]*)\s*)?"((?:[^"\\]|\\.)*)"/.exec(ln);
+      if (!m) return;
+      if (/^\s*(label|jump|call|scene|show|hide|define|image|with|play|stop|pause|voice|menu|if|elif|else|while|for|python|init|default|return|screen|transform|style|use|add|textbutton|text)\b/.test(ln)) return;
+      out.push({ line: i + 1, who: m[1] || '旁白', what: m[2] });
+    });
+    return out;
+  }
+
+  /* ======================================================================
+     启动器渲染：完全照官方那三段
+     ====================================================================== */
+  /* 与官方启动器一致：编辑文件固定列这 4 个 + 打开项目 */
+  var EDIT_FILES = ['script.rpy', 'options.rpy', 'gui.rpy', 'screens.rpy', '打开项目'];
+  var OPS = [
+    ['定位脚本', 'locate'],
+    ['使用 Lint 检查脚本', 'lint'],
+    ['Run Testcases', 'testcases'],
+    ['更改/更新 GUI', 'gui'],
+    ['删除持久化数据', 'purge'],
+    ['强制重新编译', 'rebuild'],
+    ['构建发行版', 'build'],
+    ['安卓', 'android'],
+    ['iOS', 'ios'],
+    ['网页', 'web'],
+    ['生成翻译', 'translate'],
+    ['提取对话', 'extract']
+  ];
+
+  function renderLauncher() {
+    /* 自愈：正常流程里 load() 一定先跑过；万一状态被清空（存储异常、
+       旧版本残留、调试时手动清过），这里补一次默认项目，
+       避免出现「左边空、右边却列着文件」这种自相矛盾的界面。 */
+    if (!files.length) load();
+
+    /* 左栏：项目 */
+    if (!PROJECTS.length) {
+      projList.innerHTML = '<li><p class="empty">还没有项目。点下面「+ 创建新项目」。</p></li>';
+    } else {
+      projList.innerHTML = PROJECTS.map(function (p, i) {
+        var lines = (p.files[0] && p.files[0].text ? String(p.files[0].text).split('\n').length : 0);
+        return '<li><button type="button" data-proj="' + i + '"' +
+          (i === activeProj ? ' aria-current="true"' : '') + '>' +
+          '<svg class="ic-folder" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 6h6l2 2h10v11H3Z"/></svg>' +
+          '<span class="nm">' + esc(p.name) + '</span>' +
+          '<span class="sz">' + lines + ' 行</span>' +
+          '</button></li>';
+      }).join('');
+    }
+
+    activeName.textContent = curProject().name;
+
+    /* 打开目录：按项目列 */
+    dirGrid.innerHTML = (curProject().dirs || []).map(function (d) {
+      return '<li><button type="button" data-act="dir" data-dir="' + esc(d) + '">' + esc(d) + '</button></li>';
+    }).join('');
+
+    /* 编辑文件 */
+    editGrid.innerHTML = EDIT_FILES.map(function (n) {
+      if (n === '打开项目') return '<li><button type="button" data-act="openProject">打开项目</button></li>';
+      var has = indexOfName(n) >= 0;
+      var cls = n === current().name ? ' class="cur"' : (has ? '' : ' class="muted"');
+      return '<li><button type="button" data-open-file="' + esc(n) + '"' + cls + '>' + esc(n) + '</button></li>';
+    }).join('');
+
+    /* 操作：两列，按截图顺序逐行排列 */
+    var left = OPS.slice(0, 5), right = OPS.slice(5);
+    var html = '';
+    for (var i = 0; i < Math.max(left.length, right.length); i++) {
+      html += '<li>' + (left[i]
+        ? '<button type="button" data-act="' + left[i][1] + '">' + left[i][0] + '</button>'
+        : '') + '</li>';
+      html += '<li>' + (right[i]
+        ? '<button type="button" data-act="' + right[i][1] + '">' + right[i][0] + '</button>'
+        : '') + '</li>';
+    }
+    opsGrid.innerHTML = html;
+
+    /* 标题右侧显示检查结果 */
+    var res = analyze(current().text);
+    var tag = document.querySelector('.right-head .tag');
+    if (tag) tag.textContent = res.problems.length ? '活跃项目 · ' + res.problems.length + ' 个问题' : '活跃项目';
+  }
+
+  /* ======================================================================
+     编辑器渲染
+     ====================================================================== */
+  var rafPending = false;
+
+  function syncScroll() {
+    gutter.scrollTop = ta.scrollTop;
+  }
+
+  function renderGutter(text, problems) {
+    var n = text.split('\n').length, marks = Object.create(null);
+    problems.forEach(function (p) {
+      if (p.level === 'info') return;
+      if (!marks[p.line] || (marks[p.line] !== 'err' && p.level === 'err')) marks[p.line] = p.level;
+    });
+    var html = '';
+    for (var i = 1; i <= n; i++) html += '<i' + (marks[i] ? ' class="' + marks[i] + '"' : '') + '>' + i + '</i>';
+    gutter.innerHTML = html;
+  }
+
+  function renderProblems(res) {
+    var list = res.problems;
+    problemCount.textContent = String(list.length);
+    if (!list.length) {
+      problemList.innerHTML = '<li><p class="p-empty">没有发现问题。缩进、引号、label 引用都正常。</p></li>';
+      return;
+    }
+    problemList.innerHTML = list.map(function (p) {
+      return '<li><button type="button" data-line="' + p.line + '">' +
+        '<span class="badge ' + p.level + '"></span>' +
+        '<span class="msg"><b>' + p.line + '</b>' + esc(p.msg) + '</span></button></li>';
+    }).join('');
+  }
+
+  function renderOutline() {
+    var items = outline(current().text);
+    if (!items.length) {
+      outlineList.innerHTML = '<li><p class="p-empty">还没有 label。</p></li>';
+      return;
+    }
+    outlineList.innerHTML = items.map(function (o) {
+      return '<li><button type="button" data-line="' + o.line + '">' +
+        '<span class="lvl"></span><span class="nm">' +
+        (o.kind === 'menu' ? 'menu ' : o.kind === 'screen' ? 'screen ' : 'label ') +
+        esc(o.name) + '</span><span class="ln">' + o.line + '</span></button></li>';
+    }).join('');
+  }
+
+  /* 切换项目：先把当前编辑内容写回原项目，再装载新项目 */
+  function switchProject(i) {
+    if (i === activeProj) return;
+    PROJECTS[activeProj].files = files;
+    save();
+    activeProj = Math.max(0, Math.min(PROJECTS.length - 1, i));
+    files = PROJECTS[activeProj].files;
+    active = 0;
+    save();
+    renderLauncher();
+    toast('已切换到项目：' + curProject().name);
+  }
+
+  function newProject(name) {
+    PROJECTS.push({
+      name: name || ('新项目 ' + (PROJECTS.length + 1)),
+      dirs: ['game', 'base', 'images', 'audio', 'gui'],
+      files: projectFiles(DEMO)
+    });
+    switchProject(PROJECTS.length - 1);
+  }
+
+  function renderFiles() {
+    fileList.innerHTML = files.map(function (f, i) {
+      return '<li><button type="button" data-file="' + i + '"' +
+        (i === active ? ' aria-current="true"' : '') + '>' +
+        '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h4"/></svg>' +
+        '<span class="nm">' + esc(f.name) + '</span>' +
+        '<span class="ln">' + f.text.split('\n').length + '</span>' +
+        '</button></li>';
+    }).join('');
+    renderTabs();
+    renderCrumb();
+  }
+
+  /* 标签页：一个文件一枚，跟 VS Code 一样 */
+  function renderTabs() {
+    var box = $('vscTabs');
+    if (!box) return;
+    box.innerHTML = files.map(function (f, i) {
+      return '<button type="button" class="vsc-tab' + (i === active ? ' is-active' : '') + '" data-tab="' + i + '">' +
+        '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h4"/></svg>' +
+        '<span class="nm">' + esc(f.name) + '</span>' +
+        '<span class="x" aria-hidden="true">×</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  /* 面包屑：项目 › 文件名 */
+  function renderCrumb() {
+    var el2 = $('vscCrumb');
+    if (!el2) return;
+    el2.innerHTML = '<span>scriptData</span><span>›</span><b>' + esc(current().name) + '</b>';
+  }
+
+  function updateStats(res) {
+    var text = current().text;
+    var upto = text.slice(0, ta.selectionStart);
+    var lines = upto.split('\n');
+    stPos.textContent = '行 ' + lines.length + '，列 ' + (lines[lines.length - 1].length + 1);
+    stChars.textContent = text.length + ' 字';
+    stLabels.textContent = res.labels + ' 个 label';
+  }
+
+  function analyzeNow() {
+    var text = current().text;
+    var res = analyze(text);
+    renderGutter(text, res.problems);
+    renderProblems(res);
+    renderOutline();
+    updateStats(res);
+    return res;
+  }
+
+  /* 缩略图：把每行画成一根小横条，颜色按行首关键字区分，
+     和 VS Code 的 minimap 一样只提供「整体形状」的视觉参考。 */
+  function drawMinimap() {
+    var cv = $('minimap');
+    if (!cv || !cv.getContext) return;
+    var ctx = cv.getContext('2d');
+    var lines = current().text.split('\n');
+    var h = Math.min(cv.height, Math.max(120, lines.length * 3 + 10));
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    var per = Math.min(3, h / Math.max(1, lines.length));
+    for (var i = 0; i < lines.length; i++) {
+      var t = lines[i];
+      if (!t.trim()) continue;
+      var w = Math.min(cv.width - 8, Math.max(3, t.trim().length * 1.15));
+      var color = '#6a6a6a';
+      if (/^\s*#/.test(t)) color = '#3f6b3f';
+      else if (/^\s*(label|menu)\b/.test(t)) color = '#8a7f4a';
+      else if (/"|'/.test(t)) color = '#7a5a4a';
+      else if (/^\s*(scene|show|hide|jump|call|return)\b/.test(t)) color = '#3f5a7a';
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.9;
+      ctx.fillRect(4, i * per, w, Math.max(1, per - 0.6));
+    }
+  }
+
+  /* 外部改动（切文件、撤销、套用片段）走这里：先把文字刷进编辑区，再更新周边 */
+  function syncCode() {
+    if (readEditorText(ta) !== current().text) renderEditor(ta, current().text);
+    syncScroll();
+    analyzeNow();
+    drawMinimap();
+  }
+
+  function updateHeaderMeta() {
+    var meta = $('edMeta');
+    if (meta) meta.textContent = current().text.split('\n').length + ' 行';
+  }
+
+  /* ======================================================================
+     查找（Ctrl+F）
+     ====================================================================== */
+  var findState = { q: '', idx: 0, matches: [], caseSensitive: false };
+
+  function findMatches() {
+    var text = current().text;
+    var q = findState.q;
+    findState.matches = [];
+    if (!q) { updateFindCount(); return; }
+    var hay = findState.caseSensitive ? text : text.toLowerCase();
+    var needle = findState.caseSensitive ? q : q.toLowerCase();
+    var from = 0, hit;
+    while ((hit = hay.indexOf(needle, from)) >= 0) {
+      findState.matches.push({ start: hit, end: hit + needle.length });
+      from = hit + Math.max(1, needle.length);
+      if (findState.matches.length > 5000) break;
+    }
+    if (findState.idx >= findState.matches.length) findState.idx = 0;
+    updateFindCount();
+    applyFindHighlight();
+  }
+
+  /* 字符偏移 → DOM Range（contenteditable 里要高亮必须走这一步） */
+  function rangeFromOffsets(el, start, end) {
+    var info = textNodesOf(el);
+    var sNode = null, sOff = 0, eNode = null, eOff = 0;
+    for (var i = 0; i < info.list.length; i++) {
+      var t = info.list[i];
+      if (!sNode && start <= t.end) { sNode = t.node; sOff = Math.max(0, start - t.start); }
+      if (sNode && end <= t.end) { eNode = t.node; eOff = Math.max(0, end - t.start); break; }
+    }
+    if (!sNode || !eNode) return null;
+    try {
+      var r = document.createRange();
+      r.setStart(sNode, sOff);
+      r.setEnd(eNode, eOff);
+      return r;
+    } catch (err) { return null; }
+  }
+
+  /* 全局命中高亮：Chrome 105+ / Safari 17.2+ 支持 CSS.highlights */
+  function applyFindHighlight() {
+    var supported = !!(window.CSS && CSS.highlights && window.Highlight);
+    if (!supported) {
+      if (window.CSS && CSS.highlights) { try { CSS.highlights.delete('find-match'); CSS.highlights.delete('find-current'); } catch (e) {} }
+      return;
+    }
+    try {
+      CSS.highlights.delete('find-match');
+      CSS.highlights.delete('find-current');
+      if (!findState.matches.length) return;
+      var all = [], cur = null;
+      findState.matches.forEach(function (m, i) {
+        var r = rangeFromOffsets(ta, m.start, m.end);
+        if (!r) return;
+        if (i === findState.idx) cur = r; else all.push(r);
+      });
+      if (all.length) CSS.highlights.set('find-match', new Highlight(all));
+      if (cur) CSS.highlights.set('find-current', new Highlight(cur));
+    } catch (err) { /* 老浏览器忽略 */ }
+  }
+
+  function clearFindHighlight() {
+    try {
+      if (window.CSS && CSS.highlights) {
+        CSS.highlights.delete('find-match');
+        CSS.highlights.delete('find-current');
+      }
+    } catch (e) {}
+  }
+
+  function updateFindCount() {
+    var el = $('findCount');
+    if (!el) return;
+    var n = findState.matches.length;
+    el.textContent = n ? (Math.min(findState.idx + 1, n) + '/' + n) : '0/0';
+    el.classList.toggle('none', n === 0 && !!findState.q);
+  }
+
+  /* 把某条匹配选中，并把它滚到视野中间 */
+  function focusMatch() {
+    var m = findState.matches[findState.idx];
+    if (!m) return;
+    var text = current().text;
+    var line = text.slice(0, m.start).split('\n').length;
+    var lh = 19.5;
+    try {
+      var cs = window.getComputedStyle(ta);
+      var parsed = parseFloat(cs.lineHeight);
+      if (parsed > 0) lh = parsed;
+    } catch (e) {}
+    var box = ta.clientHeight || 400;
+    ta.scrollTop = Math.max(0, (line - 1) * lh - box / 2);
+    syncScroll();
+    if (document.activeElement !== ta) ta.focus();
+    setCaret(ta, m.start, m.end);
+    updateFindCount();
+    applyFindHighlight();
+  }
+
+  function openFind() {
+    var bar = $('findBar');
+    if (!bar) return;
+    bar.hidden = false;
+    var input = $('findInput');
+    if (input) {
+      /* 有选中文字就带进查找框 */
+      var sel = '';
+      try {
+        var a = caretOffset(ta, false), b = caretOffset(ta, true);
+        if (b > a) sel = current().text.slice(a, b);
+      } catch (e) {}
+      if (sel && sel.indexOf('\n') < 0) input.value = sel;
+      findState.q = input.value;
+      findMatches();
+      input.focus();
+      input.select();
+    }
+    if (findState.matches.length) { findState.idx = 0; focusMatch(); }
+  }
+
+  function closeFind() {
+    var bar = $('findBar');
+    if (bar) bar.hidden = true;
+    findState.q = '';
+    findState.matches = [];
+    clearFindHighlight();
+    if (ta) ta.focus();
+  }
+
+  function findStep(delta) {
+    findMatches();
+    var n = findState.matches.length;
+    if (!n) return;
+    findState.idx = (findState.idx + delta + n) % n;
+    focusMatch();
+  }
+
+  (function wireFind() {
+    var input = $('findInput');
+    if (input) {
+      input.addEventListener('input', function () {
+        findState.q = input.value;
+        findState.idx = 0;
+        findMatches();
+        if (findState.matches.length) focusMatch();
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          findStep(e.shiftKey ? -1 : 1);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeFind();
+        }
+      });
+    }
+    var bNext = $('findNext'), bPrev = $('findPrev'), bCase = $('findCase'), bClose = $('findClose');
+    if (bNext) bNext.addEventListener('click', function () { findStep(1); });
+    if (bPrev) bPrev.addEventListener('click', function () { findStep(-1); });
+    if (bCase) bCase.addEventListener('click', function () {
+      findState.caseSensitive = !findState.caseSensitive;
+      bCase.classList.toggle('on', findState.caseSensitive);
+      findState.idx = 0;
+      findMatches();
+      if (findState.matches.length) focusMatch();
+    });
+    if (bClose) bClose.addEventListener('click', closeFind);
+  })();
+
+  document.addEventListener('keydown', function (e) {
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key === 'f' || e.key === 'F')) {
+      if (viewE && !viewE.hidden) { e.preventDefault(); openFind(); }
+      return;
+    }
+    if (e.key === 'Escape') {
+      var bar = $('findBar');
+      if (bar && !bar.hidden) { e.preventDefault(); closeFind(); }
+    }
+  });
+
+  /* ======================================================================
+     视图切换
+     ====================================================================== */
+  function showLauncher() {
+    viewE.hidden = true;
+    viewS.hidden = true;
+    viewL.hidden = false;
+    renderLauncher();
+  }
+
+  /* 启动器设置（照官方那套：一般 / 选项 / 主题 / 安装库 / 操作 / Lint） */
+  var SETTINGS_STORE = 'rpy-launcher-settings-v1';
+  var SET = { lang: 'schinese', theme: 'default', showEdit: true, tutorial: true, bigFont: false,
+    webDocs: false, sponsor: true, restoreWin: true, dailyUpdate: true, rpu: true,
+    privateNames: false, libNames: false, console: false, skipSplash: false,
+    lintOrphan: true, lintHidden: false, lintCount: false, lintTags: false, lintUnreachable: false };
+
+  function loadSettings() {
+    try {
+      var raw = localStorage.getItem(SETTINGS_STORE);
+      if (raw) { var d = JSON.parse(raw); Object.keys(SET).forEach(function (k) { if (k in d) SET[k] = d[k]; }); }
+    } catch (e) {}
+    applySettings();
+  }
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_STORE, JSON.stringify(SET)); } catch (e) {}
+    applySettings();
+  }
+  function applySettings() {
+    document.documentElement.setAttribute('data-theme', SET.theme === 'dark' ? 'dark' : 'light');
+    document.documentElement.classList.toggle('big-font', !!SET.bigFont);
+    var sp = document.querySelector('.lap-foot .sponsor');
+    if (sp) sp.style.display = SET.sponsor ? '' : 'none';
+    var editBlock = $('editGrid') && $('editGrid').closest('.rblock');
+    if (editBlock) editBlock.style.display = SET.showEdit ? '' : 'none';
+  }
+
+  function openSettings() {
+    viewL.hidden = true;
+    viewE.hidden = true;
+    viewS.hidden = false;
+    renderSettings();
+  }
+
+  var SET_SEC = 'general';
+
+  function renderSettings() {
+    var m = $('setMain');
+    document.querySelectorAll('#setNav button').forEach(function (b) {
+      b.setAttribute('aria-current', String(b.getAttribute('data-sec') === SET_SEC));
+    });
+
+    var cb = function (key, label) {
+      return '<label class="set-check"><input type="checkbox" data-set="' + key + '"' +
+        (SET[key] ? ' checked' : '') + '><span>' + label + '</span></label>';
+    };
+    var h = '';
+
+    if (SET_SEC === 'general') {
+      h += '<div class="set-group"><div class="set-h">项目目录：</div>' +
+        '<div class="set-item"><span>D:\\Ren\'Py</span></div></div>';
+      h += '<div class="set-group"><div class="set-rule"></div>' +
+        '<div class="set-h">文本编辑器：</div><div class="set-item"><span>Visual Studio Code</span></div></div>';
+      h += '<div class="set-group"><div class="set-rule"></div><div class="set-h">语言：</div><div class="set-langs">';
+      LANGS_UI.forEach(function (l) {
+        h += '<button type="button" data-lang="' + l[0] + '"' +
+          (SET.lang === l[0] ? ' aria-current="true"' : '') + '>' + l[1] + '</button>';
+      });
+      h += '</div></div>';
+    } else if (SET_SEC === 'options') {
+      h += '<div class="set-group"><div class="set-h">定位选项：</div>' +
+        cb('privateNames', '包含私有名称') + cb('libNames', '包含库名称') + '</div>';
+      h += '<div class="set-group"><div class="set-rule"></div><div class="set-h">游戏选项：</div>' +
+        cb('console', '控制台输出') + cb('skipSplash', '跳过启动画面') + '</div>';
+      h += '<div class="set-group"><div class="set-rule"></div><div class="set-h">启动器选项：</div>' +
+        cb('showEdit', '显示编辑文件部件') +
+        cb('tutorial', 'Show tutorial projects') +
+        cb('bigFont', '大字体') +
+        cb('webDocs', '偏好网络文档') +
+        cb('sponsor', '赞助者信息') +
+        cb('restoreWin', '恢复窗口位置') +
+        cb('dailyUpdate', '每日检查更新') +
+        cb('rpu', '偏好 RPU 更新') + '</div>';
+    } else if (SET_SEC === 'theme') {
+      h += '<div class="set-group"><div class="set-h">启动器主题：</div>';
+      h += '<label class="set-check"><input type="radio" name="theme" data-theme="default"' +
+        (SET.theme === 'default' ? ' checked' : '') + '><span>默认主题</span></label>';
+      h += '<label class="set-check"><input type="radio" name="theme" data-theme="dark"' +
+        (SET.theme === 'dark' ? ' checked' : '') + '><span>深色主题</span></label>';
+      h += '<label class="set-check"><input type="radio" name="theme" data-theme="custom"' +
+        (SET.theme === 'custom' ? ' checked' : '') + '><span>自定义主题</span></label>';
+      h += '</div><div class="set-item" style="padding-left:0;line-height:1.8">' +
+        '有关创建自定义主题的信息可以在 <a class="set-link" href="https://www.renpy.org/doc/html/launcher.html" target="_blank" rel="noopener">Ren\'Py 文档</a> 中找到。</div>';
+    } else if (SET_SEC === 'libs') {
+      h += '<div class="set-group"><div class="set-h">安装库：</div>' +
+        '<div class="set-item" style="line-height:1.8">此界面允许您安装 Ren\'Py 无法分发的库。其中一些库可能会要求您在使用或分发之前同意第三方许可。</div></div>';
+      h += '<div class="set-group"><div class="set-rule"></div>' +
+        '<div class="set-h">安装 Steam 支持包</div>' +
+        '<div class="set-item" style="line-height:1.8">在安装 Steam 支持包之前，请确保您是 ' +
+        '<a class="set-link" href="https://partner.steamgames.com/" target="_blank" rel="noopener">Steam 合作伙伴</a>。</div></div>';
+      h += '<div class="set-group"><div class="set-rule"></div>' +
+        '<div class="set-h">安装 Live2D Cubism SDK for Native</div>' +
+        '<div class="set-h">Install Live2D Cubism SDK for Web</div></div>';
+    } else if (SET_SEC === 'actions') {
+      h += '<div class="set-group"><div class="set-h">操作：</div>' +
+        '<div class="set-item"><button type="button" class="set-link" data-aset="openLauncher">打开启动器项目</button></div>' +
+        '<div class="set-item"><button type="button" class="set-link" data-aset="projects">打开 projects.txt</button></div>' +
+        '<div class="set-item"><button type="button" class="set-link" data-aset="resetWin">重置窗口大小</button></div>' +
+        '<div class="set-item"><button type="button" class="set-link" data-aset="clean">清理临时文件</button></div></div>';
+    } else {
+      h += '<div class="set-group"><div class="set-h">Lint 功能开关：</div>' +
+        cb('lintOrphan', '检查孤立/过时的翻译') +
+        cb('lintHidden', '检查参数隐藏保留名称') +
+        cb('lintCount', '通过对话字符来打印块、单词和字符计数。') +
+        cb('lintTags', '未封闭的文本标签') +
+        cb('lintUnreachable', '显示所有无法访问的块和孤立的翻译') + '</div>';
+    }
+
+    m.innerHTML = h;
+
+    m.querySelectorAll('input[type=checkbox][data-set]').forEach(function (b) {
+      b.addEventListener('change', function () { SET[b.getAttribute('data-set')] = b.checked; saveSettings(); });
+    });
+    m.querySelectorAll('input[type=radio][data-theme]').forEach(function (b) {
+      b.addEventListener('change', function () {
+        SET.theme = b.getAttribute('data-theme') === 'dark' ? 'dark' : 'default';
+        if (b.getAttribute('data-theme') === 'custom') { SET.theme = 'default'; toast('自定义主题需要额外文件，本页只演示选择。'); }
+        saveSettings(); renderSettings();
+      });
+    });
+    m.querySelectorAll('button[data-lang]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        SET.lang = b.getAttribute('data-lang');
+        saveSettings(); renderSettings();
+        toast('启动器语言：' + b.textContent + '（本页只记录选择）');
+      });
+    });
+    m.querySelectorAll('button[data-aset]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-aset');
+        if (act === 'projects') { openEditor(0); return; }
+        if (act === 'clean') { toast('已清理 localStorage 里的编辑器缓存。'); try { localStorage.removeItem('rpy-launcher-v1'); } catch (e) {} return; }
+        if (act === 'resetWin') { location.reload(); return; }
+        showLauncher();
+      });
+    });
+  }
+
+  /* 官方设置里那 23 种语言，顺序照截图三列排 */
+  var LANGS_UI = [
+    ['english', 'English'], ['indonesian', 'Bahasa Indonesia'], ['malay', 'Bahasa Melayu'],
+    ['danish', 'Dansk'], ['german', 'Deutsch'], ['spanish', 'Español'],
+    ['french', 'Français'], ['italian', 'Italiano'], ['polish', 'Polski'],
+    ['portuguese', 'Português'], ['finnish', 'Suomi'], ['vietnamese', 'Tiếng Việt'],
+    ['turkish', 'Türkçe'], ['greek', 'Ελληνικά'], ['russian', 'Русский'],
+    ['ukrainian', 'Українська'], ['arabic', 'العربية'], ['farsi', 'فارسی'],
+    ['japanese', '日本語'], ['schinese', '简体中文'], ['tchinese', '繁體中文'],
+    ['korean', '한국어'], ['pig', 'Igpay Atinlay']
+  ];
+
+  document.querySelectorAll('#setNav button').forEach(function (b) {
+    b.addEventListener('click', function () { SET_SEC = b.getAttribute('data-sec'); renderSettings(); });
+  });
+  $('setBack').addEventListener('click', showLauncher);
+
+  /* 触屏设备：聚焦 textarea 会被 iOS 强制缩放，破坏旋转布局 */
+  function isCoarsePointer() {
+    try { return window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; }
+  }
+
+  function openEditor(index) {
+    if (typeof index === 'number') active = Math.max(0, Math.min(files.length - 1, index));
+    viewL.hidden = true;
+    viewE.hidden = false;
+    ta.value = current().text;
+    resetHistory(current().text);
+    renderFiles();
+    setPanel('files');
+    syncCode();
+    if (!isCoarsePointer()) {
+      ta.focus();
+      ta.setSelectionRange(0, 0);
+    }
+    /* 进编辑器后重新量一次可见区，防止地址栏变化导致尺寸不准 */
+    if (typeof layoutRotate === 'function') setTimeout(layoutRotate, 60);
+    setTimeout(ensureVisibleText, 80);
+    setTimeout(ensureVisibleText, 400);
+  }
+
+  function openFileByName(name) {
+    var i = indexOfName(name);
+    if (i < 0) {
+      /* 启动器里列的四件文件官方项目都有，缺了就补一份空壳，行为与官方一致 */
+      var stub = '';
+      if (name === 'options.rpy') stub = OPTIONS;
+      else if (name === 'gui.rpy') stub = GUI;
+      else if (name === 'screens.rpy') stub = SCREENS;
+      else stub = 'label start:\n    return\n';
+      files.push({ name: name, text: stub });
+      save();
+      i = files.length - 1;
+    }
+    openEditor(i);
+  }
+
+  /* ======================================================================
+     编辑动作
+     ====================================================================== */
+  function setText(text) {
+    current().text = text;
+    save();
+    syncCode();
+    updateHeaderMeta();
+  }
+
+  function switchFile(i) {
+    active = Math.max(0, Math.min(files.length - 1, i));
+    ta.value = current().text;
+    resetHistory(current().text);
+    save();
+    renderFiles();
+    syncCode();
+    updateHeaderMeta();
+    ta.focus();
+  }
+
+  function insertSnippet(code) {
+    var start = ta.selectionStart, end = ta.selectionEnd;
+    var text = current().text;
+    var before = text.slice(0, start);
+    var lineStart = before.lastIndexOf('\n') + 1;
+    var indent = /^[ ]*/.exec(text.slice(lineStart, start))[0];
+    var block = code.split('\n').map(function (l, i) { return i === 0 ? l : indent + l; }).join('\n');
+    var next = text.slice(0, start) + block + text.slice(end);
+    ta.value = next;
+    setText(next);
+    var caret = start + block.length;
+    ta.setSelectionRange(caret, caret);
+    ta.focus();
+  }
+
+  var SNIPPETS = [
+    ['label', 'label 新场景:\n    "在这里写第一句"\n    return'],
+    ['说话', '    n "台词"\n'],
+    ['旁白', '    "旁白文本"\n'],
+    ['menu', '    menu:\n        "选项一":\n            jump 分支A\n        "选项二":\n            jump 分支B'],
+    ['jump', '    jump 目标'],
+    ['call', '    call 目标'],
+    ['scene', '    scene bg room\n    with dissolve'],
+    ['show', '    show 角色 表情 at center'],
+    ['hide', '    hide 角色'],
+    ['define', "define n = Character('奈奈', color='#ff9ec4')"],
+    ['image', "image bg room = Solid('#1b1d21')"],
+    ['if', '    if 条件:\n        pass\n    else:\n        pass'],
+    ['$ py', '    $ 变量 = 1'],
+    ['pause', '    pause 0.5'],
+    ['with', '    with dissolve'],
+    ['return', '    return']
+  ];
+
+  function buildSnippets() {
+    snipGrid.innerHTML = SNIPPETS.map(function (s, i) {
+      return '<button type="button" data-snip="' + i + '">' + esc(s[0]) + '</button>';
+    }).join('');
+  }
+
+  /* ======================================================================
+     对话框
+     ====================================================================== */
+  var dlg = $('dlg'), dlgInput = $('dlgInput'), dlgTitle = $('dlgTitle');
+  var dlgDesc = $('dlgDesc'), dlgArea = $('dlgArea');
+  var dlgMode = 'new', dlgIndex = -1, dlgOnOk = null;
+
+  function openDlg(opts) {
+    dlgMode = opts.mode || 'info';
+    dlgIndex = opts.index == null ? -1 : opts.index;
+    dlgOnOk = opts.onOk || null;
+    dlgTitle.textContent = opts.title || '';
+    dlgInput.hidden = !opts.input;
+    dlgArea.hidden = !opts.textarea;
+    dlgDesc.hidden = !opts.desc;
+    if (opts.input) { dlgInput.value = opts.value || ''; }
+    if (opts.desc) { dlgDesc.textContent = opts.desc; }
+    if (opts.textarea) { dlgArea.value = opts.textarea === true ? '' : opts.textarea; }
+    $('dlgCancel').hidden = !opts.input && !opts.onOk;
+    $('dlgOk').hidden = !opts.input && !opts.onOk;
+    $('dlgOk').textContent = opts.okText || '确定';
+    dlg.hidden = false;
+    if (opts.input) { dlgInput.focus(); dlgInput.select(); }
+    else if (opts.textarea) { dlgArea.focus(); dlgArea.select(); }
+  }
+  function closeDlg() { dlg.hidden = true; dlgOnOk = null; }
+
+  $('dlgCancel').addEventListener('click', closeDlg);
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) closeDlg(); });
+  $('dlgOk').addEventListener('click', function () {
+    if (dlgOnOk) { var fn = dlgOnOk; closeDlg(); fn(); }
+    else closeDlg();
+  });
+  dlgInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('dlgOk').click();
+    if (e.key === 'Escape') closeDlg();
+  });
+
+  function flash(msg) {
+    stFlash.textContent = msg;
+    stFlash.classList.add('on');
+    setTimeout(function () { stFlash.classList.remove('on'); }, 1300);
+  }
+
+  function exportFile() {
+    var f = current();
+    var blob = new Blob([f.text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    flash('已导出 ' + f.name);
+  }
+
+  /* ======================================================================
+     启动器动作
+     ====================================================================== */
+  function runAction(act, el2) {
+    if (act === 'dir') {
+      var name = el2 && el2.getAttribute ? el2.getAttribute('data-dir') : '';
+      toast('网页版没有本地目录：' + name + '/ 只存在于 Ren\'Py SDK 里。编辑项目请用「编辑文件」。');
+      return;
+    }
+    if (act === 'openProject') { openEditor(); return; }
+    if (act === 'locate') {
+      var items = outline(current().text);
+      if (!items.length) { toast('这个文件里还没有 label，先加一个吧。'); return; }
+      openEditor();
+      setTimeout(function () { gotoLine(items[0].line); }, 30);
+      return;
+    }
+    if (act === 'lint') {
+      var res = analyze(current().text);
+      if (!res.problems.length) { toast('Lint：没有发现问题，' + res.labels + ' 个 label 全部可达。'); return; }
+      openDlg({
+        title: 'Lint 检查结果',
+        desc: '共 ' + res.problems.length + ' 个问题（' + res.labels + ' 个 label）：',
+        textarea: res.problems.map(function (p) {
+          return '[第 ' + p.line + ' 行] ' + p.msg;
+        }).join('\n'),
+        okText: '关闭'
+      });
+      return;
+    }
+    if (act === 'gui') { toast('更改 GUI 需要 Ren\'Py SDK 重新生成 gui.rpy，网页版只能编辑文件。'); return; }
+    if (act === 'purge') {
+      openDlg({
+        title: '删除持久化数据',
+        desc: '这会清空所有项目的本地存储（' + files.length + ' 个文件），并重新载入示例。不可撤销。',
+        okText: '删除',
+        onOk: function () {
+          try { localStorage.removeItem(STORE); } catch (e) {}
+          files = [
+            { name: 'script.rpy', text: DEMO },
+            { name: 'the_question.rpy', text: THE_QUESTION },
+            { name: 'options.rpy', text: OPTIONS },
+            { name: 'gui.rpy', text: GUI },
+            { name: 'screens.rpy', text: SCREENS }
+          ];
+          active = 0;
+          save();
+          renderLauncher();
+          toast('已清空本地数据。');
+        }
+      });
+      return;
+    }
+    if (act === 'rebuild') {
+      renderLauncher();
+      var r2 = analyze(current().text);
+      toast('已重新检查：' + (r2.problems.length ? r2.problems.length + ' 个问题' : '没有问题') + '。');
+      return;
+    }
+    if (act === 'build' || act === 'android' || act === 'ios' || act === 'web') {
+      var label = { build: '构建发行版', android: '打包安卓', ios: '打包 iOS', web: '打包网页' }[act];
+      toast(label + '需要 Ren\'Py SDK 的构建工具；网页版只能编辑脚本，导出后用 SDK 打包。');
+      return;
+    }
+    if (act === 'translate') {
+      toast('生成翻译需要 Ren\'Py SDK 的 translate 命令，网页版暂未实现。');
+      return;
+    }
+    if (act === 'extract') {
+      var d = extractDialogue(current().text);
+      if (!d.length) { toast('这个文件里没有检测到对话。'); return; }
+      openDlg({
+        title: '提取对话',
+        desc: '共 ' + d.length + ' 句（' + current().name + '）：',
+        textarea: d.map(function (x) { return x.who + '：' + x.what; }).join('\n'),
+        okText: '关闭'
+      });
+      return;
+    }
+    if (act === 'playgame') { location.href = 'the_question.html'; return; }
+    if (act === 'update') { toast('网页版没有更新机制，直接刷新页面即可。'); return; }
+    if (act === 'settings') { openSettings(); return; }
+    if (act === 'quit') { location.href = './'; return; }
+  }
+
+  /* ======================================================================
+     事件接线
+     ====================================================================== */
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+
+    var p = e.target.closest('button[data-proj]');
+    if (p) { switchProject(parseInt(p.getAttribute('data-proj'), 10) || 0); return; }
+
+    var of = e.target.closest('button[data-open-file]');
+    if (of) { openFileByName(of.getAttribute('data-open-file')); return; }
+
+    var a = e.target.closest('button[data-act]');
+    if (a) { runAction(a.getAttribute('data-act'), a); return; }
+
+    var li = e.target.closest('button[data-line]');
+    if (li) { gotoLine(parseInt(li.getAttribute('data-line'), 10) || 1); return; }
+
+    var f = e.target.closest('button[data-file]');
+    if (f) { switchFile(parseInt(f.getAttribute('data-file'), 10) || 0); return; }
+
+    /* 编辑器顶部的文件标签页 */
+    var tb = e.target.closest('button[data-tab]');
+    if (tb) { switchFile(parseInt(tb.getAttribute('data-tab'), 10) || 0); return; }
+
+    var s = e.target.closest('button[data-snip]');
+    if (s) insertSnippet(SNIPPETS[parseInt(s.getAttribute('data-snip'), 10)][1]);
+  });
+
+  $('btnRefresh').addEventListener('click', function () { renderLauncher(); toast('项目列表已刷新。'); });
+  $('btnNewProj').addEventListener('click', function () {
+    openDlg({
+      title: '创建新项目',
+      desc: '项目名（对应一个游戏目录）：',
+      input: true,
+      value: '新项目 ' + (PROJECTS.length + 1),
+      okText: '创建',
+      onOk: function () {
+        var name = dlgInput.value.trim();
+        if (!name) return;
+        newProject(name);
+        renderLauncher();
+      }
+    });
+  });
+  /* 「启动项目」= 运行当前项目。
+     The Question 进完整游戏页（真素材 + 官方 GUI + 存读档 + 音乐 + 13 种语言），
+     其它项目用内置预览器跑它的 script.rpy。 */
+  $('btnLaunch').addEventListener('click', function () {
+    if (curProject().name === 'The Question') {
+      /* 记下来处：编辑器里点的就回编辑器，启动器里点的就回启动器 */
+      try { sessionStorage.setItem('rpy-from', viewE.hidden === false ? 'editor' : 'launcher'); } catch (e) {}
+      location.href = 'the_question.html';
+      return;
+    }
+    var idx = indexOfName('script.rpy');
+    if (idx >= 0) { active = idx; save(); }
+    startPreview();
+  });
+  /* 统一用 on() 接线：元素不存在就跳过，绝不因为一处缺失把整段脚本打断 */
+  function on(id, ev, fn) {
+    var el = $(id);
+    if (el) el.addEventListener(ev, fn);
+  }
+
+  on('btnBack', 'click', showLauncher);
+  on('btnSave', 'click', function () { save(); flash('已保存到浏览器'); });
+  on('btnExport', 'click', exportFile);
+  on('btnImport', 'click', function () { var f = $('fileInput'); if (f) f.click(); });
+  on('btnImportDir', 'click', function () { var d = $('dirInput'); if (d) d.click(); });
+  on('btnNewFile', 'click', newFileInProject);
+  on('btnFind', 'click', function () { openFind(); });
+
+  /* 新建文件：问个名字，塞进当前项目并打开 */
+  function newFileInProject() {
+    openDlg({
+      title: '新建文件',
+      desc: '文件名（自动补 .rpy）：',
+      input: true,
+      value: 'new' + (files.length + 1) + '.rpy',
+      okText: '创建',
+      onOk: function () {
+        var name = dlgInput.value.trim();
+        if (!name) return;
+        if (!/\.rpy$/i.test(name)) name += '.rpy';
+        if (indexOfName(name) >= 0) { toast('已经有同名文件了'); switchFile(indexOfName(name)); return; }
+        files.push({ name: name, text: 'label ' + name.replace(/\.rpy$/i, '').replace(/[^\w]/g, '_') + ':\n    return\n' });
+        active = files.length - 1;
+        save();
+        openEditor(active);
+        flash('已新建 ' + name);
+      }
+    });
+  }
+
+  /* 导入文件夹：把整个目录读成一个新项目 */
+  on('dirInput', 'change', function () {
+    var list = this.files;
+    if (!list || !list.length) return;
+    var rpy = [];
+    for (var i = 0; i < list.length; i++) {
+      if (/\.rpy$/i.test(list[i].name)) rpy.push(list[i]);
+    }
+    if (!rpy.length) { toast('这个文件夹里没有 .rpy 文件'); return; }
+    var folder = (rpy[0].webkitRelativePath || rpy[0].name).split('/')[0] || '导入的项目';
+    var pending = rpy.length, collected = [];
+    rpy.forEach(function (file) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        collected.push({ name: file.name, text: String(reader.result || '') });
+        if (--pending === 0) {
+          PROJECTS.push({
+            name: folder,
+            dirs: ['game', 'base', 'images', 'gui'],
+            files: collected
+          });
+          switchProject(PROJECTS.length - 1);
+          toast('已导入项目「' + folder + '」，共 ' + collected.length + ' 个文件');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+  });
+
+  $('fileInput').addEventListener('change', function () {
+    var list = this.files;
+    if (!list || !list.length) return;
+    var remaining = list.length;
+    Array.prototype.forEach.call(list, function (file) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var name = file.name.replace(/\.(txt|rpy)$/i, '') + '.rpy';
+        files.push({ name: name, text: String(reader.result || '') });
+        if (--remaining === 0) {
+          switchFile(files.length - 1);
+          flash('已导入 ' + list.length + ' 个文件');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+    this.value = '';
+  });
+
+  /* 兜底：高亮层如果因为任何原因没渲染出文字，立刻切到「原生可见输入」，
+     宁可没有配色，也不能看不见字。 */
+  function ensureVisibleText() {
+    var preEl = $('highlight');
+    var taEl = $('code');
+    if (!preEl || !taEl || !viewE) return;
+    /* 高亮层只要有内容（innerHTML 或 textContent）就算渲染成功 */
+    var hasPre = ((preEl.textContent || '').trim().length > 0) ||
+                 ((preEl.innerHTML || '').trim().length > 0);
+    var valLen = (taEl.value || '').replace(/\s/g, '').length;
+    if (valLen > 0 && !hasPre) viewE.classList.add('native-edit');
+    else if (hasPre) viewE.classList.remove('native-edit');
+  }
+
+  /* 编辑器输入 */
+  /* 输入法组字期间不要重绘，否则候选词会被打断 */
+  var composing = false;
+  ta.addEventListener('compositionstart', function () { composing = true; });
+  ta.addEventListener('compositionend', function () { composing = false; recolorSoon(); });
+
+  /* ---------------------------------------------------------------------
+     撤销 / 重做
+     重绘会把 DOM 节点换掉，浏览器原生撤销会丢历史，所以自己记文本快照。
+     --------------------------------------------------------------------- */
+  var undoStack = [], redoStack = [], lastText = '';
+
+  function resetHistory(text) {
+    undoStack = []; redoStack = [];
+    lastText = text;
+  }
+  function pushHistory() {
+    if (undoStack.length && undoStack[undoStack.length - 1].text === lastText) return;
+    undoStack.push({ text: lastText, caret: caretOffset(ta, false) });
+    if (undoStack.length > 120) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function applyHistory(state) {
+    current().text = state.text;
+    save();
+    renderEditor(ta, state.text);
+    lastText = state.text;
+    setCaret(ta, Math.min(state.caret || 0, state.text.length));
+    try { analyzeNow(); drawMinimap(); updateHeaderMeta(); } catch (e) {}
+  }
+  function doUndo() {
+    if (!undoStack.length) return false;
+    redoStack.push({ text: current().text, caret: caretOffset(ta, false) });
+    applyHistory(undoStack.pop());
+    return true;
+  }
+  function doRedo() {
+    if (!redoStack.length) return false;
+    undoStack.push({ text: current().text, caret: caretOffset(ta, false) });
+    applyHistory(redoStack.pop());
+    return true;
+  }
+
+  var recolorTimer = null;
+  function recolorSoon() {
+    clearTimeout(recolorTimer);
+    recolorTimer = setTimeout(function () {
+      if (composing) return;
+      var text = current().text;
+      if (readEditorText(ta) === text) renderEditor(ta, text);
+    }, 150);
+  }
+
+  ta.addEventListener('input', function () {
+    if (composing) return;                 /* 组字中先不动 DOM */
+    pushHistory();
+    var text = readEditorText(ta);
+    current().text = text;
+    lastText = text;
+    save();
+    try {
+      analyzeNow();
+      drawMinimap();
+      updateHeaderMeta();
+    } catch (err) { console.error('[rpy] 更新周边失败：', err); }
+    recolorSoon();                         /* 停手 150ms 再上色 */
+  });
+  ta.addEventListener('scroll', syncScroll, { passive: true });
+  ta.addEventListener('focus', function () { syncCode(); ensureVisibleText(); });
+
+  /* 最后一道保险：编辑器在前台时任何未捕获错误都切成可见文字 */
+  window.addEventListener('error', function () {
+    if (viewE && !viewE.hidden) viewE.classList.add('native-edit');
+  });
+
+  /* 触屏：点代码区任意位置都主动聚焦（iOS 不一定会自己给焦点） */
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.target || !e.target.closest) return;
+    if (e.target.closest('.code-wrap') || e.target.closest('.vsc-editor')) {
+      if (document.activeElement !== ta) {
+        try { ta.focus({ preventScroll: true }); } catch (err) { ta.focus(); }
+      }
+    }
+  }, { passive: true });
+  ta.addEventListener('paste', function (e) {
+    var data = e.clipboardData || window.clipboardData;
+    if (!data) return;
+    e.preventDefault();
+    insertPlainText(data.getData('text/plain') || '');
+  });
+
+  /* 在当前光标处插入纯文本（保持缩进/换行，不生成 HTML 标签） */
+  function insertPlainText(str) {
+    str = String(str).replace(/\r\n?/g, '\n');
+    var start = caretOffset(ta, false), end = caretOffset(ta, true);
+    var text = current().text;
+    var next = text.slice(0, start) + str + text.slice(end);
+    current().text = next;
+    save();
+    renderEditor(ta, next);
+    var caret = start + str.length;
+    setCaret(ta, caret, caret);
+    try { analyzeNow(); drawMinimap(); updateHeaderMeta(); } catch (err) {}
+  }
+
+  ta.addEventListener('keyup', function () {
+    if (current().text !== ta.value) {
+      current().text = ta.value;
+      save();
+      try { syncCode(); } catch (err) {}
+      try { updateStats(analyze(current().text)); } catch (err) {}
+    }
+  });
+  ta.addEventListener('click', function () { updateStats(analyze(current().text)); });
+
+  ta.addEventListener('keydown', function (e) {
+    /* 撤销 / 重做 */
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      if (e.shiftKey) doRedo(); else doUndo();
+      return;
+    }
+    if (mod && (e.key === 'y' || e.key === 'Y')) {
+      e.preventDefault();
+      doRedo();
+      return;
+    }
+    /* 回车：自己插 "\n"，避免浏览器塞 <div> / <br> 导致读回来的文本丢换行 */
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      insertPlainText('\n');
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      var start = ta.selectionStart, end = ta.selectionEnd, text = current().text;
+      if (text.slice(start, end).indexOf('\n') < 0) {
+        var ins = '    ';
+        var next = text.slice(0, start) + ins + text.slice(end);
+        ta.value = next; setText(next);
+        ta.setSelectionRange(start + ins.length, start + ins.length);
+        return;
+      }
+      var from = text.lastIndexOf('\n', start - 1) + 1;
+      var to = text.indexOf('\n', end);
+      if (to < 0) to = text.length;
+      var block = text.slice(from, to).split('\n').map(function (l) {
+        return e.shiftKey ? l.replace(/^    |^ /, '') : '    ' + l;
+      }).join('\n');
+      var nextText = text.slice(0, from) + block + text.slice(to);
+      ta.value = nextText; setText(nextText);
+      ta.setSelectionRange(from, from + block.length);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault(); save(); flash('已保存');
+    }
+  });
+
+  ta.addEventListener('beforeinput', function (e) {
+    if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
+    var text = current().text, start = ta.selectionStart;
+    var before = text.slice(0, start);
+    var lineStart = before.lastIndexOf('\n') + 1;
+    var line = before.slice(lineStart);
+    var indent = /^[ ]*/.exec(line)[0];
+    var extra = /:\s*$/.test(line) ? '    ' : '';
+    if (!indent && !extra) return;
+    e.preventDefault();
+    var ins = '\n' + indent + extra;
+    var next = text.slice(0, start) + ins + text.slice(ta.selectionEnd);
+    ta.value = next; setText(next);
+    var caret = start + ins.length;
+    ta.setSelectionRange(caret, caret);
+  });
+
+  function gotoLine(n) {
+    var lines = current().text.split('\n');
+    var idx = 0;
+    for (var i = 0; i < n - 1 && i < lines.length; i++) idx += lines[i].length + 1;
+    ta.focus();
+    ta.setSelectionRange(idx, idx);
+    var lh = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+      ? 16 * 1.5      /* 触屏：16px × 1.5 */
+      : 12.5 * 1.62;  /* 桌面：13px 字号下的实际行高 */
+    ta.scrollTop = Math.max(0, (n - 1) * lh - ta.clientHeight / 2);
+    syncScroll();
+    updateStats(analyze(current().text));
+  }
+
+  /* 活动栏：资源管理器 / 大纲 / 问题 */
+  function setPanel(name) {
+    document.querySelectorAll('.vsc-activity button[data-panel]').forEach(function (x) {
+      x.setAttribute('aria-pressed', String(x.getAttribute('data-panel') === name));
+    });
+    var title = $('sideTitle');
+    var panel = $('vscPanel');
+    fileList.hidden = name !== 'files';
+    outlineList.hidden = name !== 'outline';
+    if (title) title.textContent = name === 'outline' ? '大纲' : '资源管理器';
+    if (name === 'problems') {
+      panel.classList.remove('is-collapsed');
+      showPanelTab('problems');
+      setPanel('files');
+      return;
+    }
+    if (name === 'files') renderFiles(); else renderOutline();
+  }
+  document.querySelectorAll('.vsc-activity button[data-panel]').forEach(function (b) {
+    b.addEventListener('click', function () { setPanel(b.getAttribute('data-panel')); });
+  });
+
+  /* 底部面板的「问题 / 片段」两个页签 */
+  function showPanelTab(which) {
+    document.querySelectorAll('.vsc-panel-head button[data-panel-tab]').forEach(function (x) {
+      x.classList.toggle('is-on', x.getAttribute('data-panel-tab') === which);
+    });
+    $('problemList').hidden = which !== 'problems';
+    $('snipsBox').hidden = which !== 'snips';
+  }
+  document.querySelectorAll('.vsc-panel-head button[data-panel-tab]').forEach(function (b) {
+    b.addEventListener('click', function () { showPanelTab(b.getAttribute('data-panel-tab')); });
+  });
+  $('panelClose').addEventListener('click', function () {
+    $('vscPanel').classList.toggle('is-collapsed');
+  });
+
+  fileList.addEventListener('dblclick', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-file]') : null;
+    if (!b) return;
+    var i = parseInt(b.getAttribute('data-file'), 10) || 0;
+    openDlg({
+      title: '重命名文件',
+      input: true,
+      value: files[i].name,
+      okText: '重命名',
+      onOk: function () {
+        var name = dlgInput.value.trim();
+        if (!name) return;
+        if (!/\.rpy$/i.test(name)) name += '.rpy';
+        files[i].name = name;
+        save(); renderFiles(); updateHeaderMeta();
+      }
+    });
+  });
+
+  /* 竖屏时把页面转 90°，尺寸取「可见区域」而不是 100vh，
+     否则底部会被浏览器工具栏盖住、右侧露不出来。 */
+  /* 把 body 的所有子节点包进 #rotWrap（只做一次）。
+     iOS 上 transform 加在 body 上会被忽略，加在普通 div 上才可靠。 */
+  var rotWrap = null;
+  function ensureWrap() {
+    if (rotWrap) return rotWrap;
+    var b = document.body;
+    rotWrap = document.createElement('div');
+    rotWrap.id = 'rotWrap';
+    while (b.firstChild) rotWrap.appendChild(b.firstChild);
+    b.appendChild(rotWrap);
+    return rotWrap;
+  }
+
+  function layoutRotate() {
+    var vv = window.visualViewport;
+    var w = vv ? vv.width : window.innerWidth;
+    var h = vv ? vv.height : window.innerHeight;
+    var ox = vv ? vv.offsetLeft : 0;
+    var oy = vv ? vv.offsetTop : 0;
+    var portrait = h > w;
+    var root = document.documentElement;
+    var wrap = ensureWrap();
+
+    /* iOS：地址栏让布局视口比可视视口高，全部按可视视口定位；
+       竖屏再多转 90°，看到的就是横屏界面。 */
+    root.style.overflow = 'hidden';
+
+    if (portrait) {
+      root.classList.add('rotated');
+      wrap.style.left = (ox + w) + 'px';
+      wrap.style.top = oy + 'px';
+      wrap.style.width = h + 'px';
+      wrap.style.height = w + 'px';
+    } else {
+      root.classList.remove('rotated');
+      wrap.style.left = ox + 'px';
+      wrap.style.top = oy + 'px';
+      wrap.style.width = w + 'px';
+      wrap.style.height = h + 'px';
+    }
+  }
+  window.addEventListener('resize', layoutRotate);
+  window.addEventListener('orientationchange', function () { setTimeout(layoutRotate, 120); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', layoutRotate);
+    window.visualViewport.addEventListener('scroll', layoutRotate);
+  }
+
+  /* 手机：首次点按时尝试全屏（失败不影响使用） */
+  var triedFull = false;
+  document.addEventListener('pointerdown', function () {
+    if (triedFull) return;
+    triedFull = true;
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(function () {});
+    }
+  }, { once: true });
+
+/* ======================================================================
+     启动
+     ====================================================================== */
+  try {
+  load();
+  loadSettings();
+  buildSnippets();
+  renderLauncher();
+  layoutRotate();
+  /* 从游戏「退出」回来时带 #editor，直接落在编辑器 */
+  if (/^#editor$/i.test(location.hash || '')) {
+    openEditor(0);
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  }
+  ta.value = current().text;
+  } catch (err) {
+    showFatal(err);
+  }
+
+  /* 启动失败时不要白屏：把错误直接画在页面上 */
+  function showFatal(err) {
+    try {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
+        'padding:14px 18px;background:#7a1f1f;color:#fff;font:13px/1.6 monospace;white-space:pre-wrap';
+      box.textContent = '启动失败：' + (err && err.message ? err.message : String(err)) +
+        '\n（把这段发给开发者即可定位）';
+      document.body.appendChild(box);
+    } catch (e) {}
+    console.error('[rpy] 启动失败', err);
+  }
+
+  /* ======================================================================
+     预览播放器
+     ---------------------------------------------------------------------
+     官方启动器的「启动项目」是运行游戏。网页里没有 Ren'Py 引擎，
+     但脚本的流程控制（label / jump / call / return / menu / say）可以真的执行：
+     这里做一个最简解释器，逐句走，点击推进，选项可选，用来验证剧情是否走得通。
+
+     支持：label、jump、call、return、menu（含嵌套跳转）、say（说话人+台词）、
+           scene、show、hide、with、pause、$、image、define 等（后几类跳过）
+     不支持：Python 块、ATL、screen 语言、真实图片/音频 —— 所以是「预览」不是引擎。
+     ====================================================================== */
+  var PV = null;
+
+  function pvIndent(line) { return /^[ ]*/.exec(line)[0].length; }
+  function pvBlank(line) { var t = line.trim(); return !t || t.charAt(0) === '#'; }
+
+  /* 取值：True/False/数字/字符串，够预览用 */
+  function pvValue(raw) {
+    if (raw === 'True' || raw === 'true') return true;
+    if (raw === 'False' || raw === 'false') return false;
+    if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw);
+    if (/^["'].*["']$/.test(raw)) return raw.slice(1, -1);
+    return undefined;
+  }
+
+  function pvBuild(text) {
+    var lines = text.split('\n');
+    var labels = Object.create(null);
+    var vars = Object.create(null);
+    lines.forEach(function (ln, i) {
+      var m = /^\s*label\s+([\w.]+)\s*:/.exec(ln);
+      if (m) labels[m[1]] = i + 1;
+      var d = /^\s*default\s+(\w+)\s*=\s*(.+?)\s*$/.exec(ln);
+      if (d) { var v = pvValue(d[2]); if (v !== undefined) vars[d[1]] = v; }
+    });
+    return { lines: lines, labels: labels, vars: vars };
+  }
+
+  /* 条件求值：支持 变量、not 变量、变量 == 值；不认识的一律当真 */
+  function pvEval(cond, vars) {
+    cond = String(cond).trim().replace(/:$/, '').trim();
+    var m = /^not\s+(\w+)$/.exec(cond);
+    if (m) return !vars[m[1]];
+    m = /^(\w+)\s*(==|!=)\s*(.+)$/.exec(cond);
+    if (m) {
+      var right = pvValue(m[3].trim());
+      var same = String(vars[m[1]]) === String(right);
+      return m[2] === '==' ? same : !same;
+    }
+    if (/^\w+$/.test(cond)) return !!vars[cond];
+    return true;
+  }
+
+  function pvColor(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+    return 'linear-gradient(160deg,hsl(' + h + ',34%,26%),hsl(' + ((h + 40) % 360) + ',38%,14%) 70%,#0d1013)';
+  }
+
+  function pvSetBg() {
+    var bg = null;
+    PV.images.forEach(function (im) { if (/^bg\b/.test(im)) bg = im; });
+    var stage = $('plStage');
+    stage.style.background = bg ? pvColor(bg) : 'radial-gradient(120% 100% at 50% 0%,#222b33,#101418 70%)';
+
+    /* 背景名放左上角，跟官方调试视图一样低调 */
+    $('plBgName').textContent = bg ? bg : '';
+
+    /* 立绘：官方是 sylvie green/blue 的透明 PNG。
+       没有素材就画同色剪影，并在底部标出属性，至少能看出「谁在场、什么表情」。 */
+    var others = PV.images.filter(function (im) { return !/^bg\b/.test(im); });
+    $('plSprites').innerHTML = others.map(function (im) {
+      var parts = im.split(/\s+/);
+      var tone = parts.indexOf('green') >= 0 ? 'green' : parts.indexOf('blue') >= 0 ? 'blue' : 'other';
+      var label = parts.slice(1).join(' ') || parts[0];
+      return '<div class="pl-sprite ' + tone + '">' + esc(label) + '</div>';
+    }).join('');
+  }
+
+  /* 预览不做富文本渲染：还原转义引号，并把 {b}…{/b}、{color=…} 这类标记去掉 */
+  function pvClean(t) {
+    return String(t).replace(/\\(["'\\])/g, '$1').replace(/\{[^}]*\}/g, '');
+  }
+
+  function pvSay(who, what) {
+    $('plName').textContent = who;
+    $('plText').textContent = pvClean(what);
+    $('plHint').textContent = '点击 / 空格 继续 · Esc 退出';
+    $('plMenu').hidden = true;
+    $('plDim').classList.remove('on');
+    PV.awaiting = 'say';
+  }
+
+  function pvEnd(reason) {
+    $('plName').textContent = '';
+    $('plText').textContent = reason ? '（' + reason + '）' : '（播放结束）';
+    $('plHint').textContent = '点击返回项目列表';
+    $('plMenu').hidden = true;
+    $('plDim').classList.remove('on');
+    PV.awaiting = 'end';
+  }
+
+  function pvMenu(pc, ind) {
+    var lines = PV.script.lines;
+    var choices = [];
+    var caption = '';
+    var j = pc + 1;
+    while (j < lines.length) {
+      var l = lines[j];
+      if (pvBlank(l)) { j++; continue; }
+      if (pvIndent(l) <= ind) break;
+      var m = /^\s*"([^"]*)"\s*:\s*$/.exec(l) || /^\s*'([^']*)'\s*:\s*$/.exec(l);
+      if (m && pvIndent(l) === ind + 4) { choices.push({ text: m[1], at: j + 1 }); }
+      else if (pvIndent(l) === ind + 4 && !caption) {
+        /* menu 里不带冒号的那句是选项提示语（s "Sure, but…"） */
+        var mc = /^(?:[A-Za-z_][\w.]*\s*)?"((?:[^"\\]|\\.)*)"/.exec(l.trim());
+        if (mc) caption = mc[1];
+      }
+      j++;
+    }
+    PV.menuCaption = caption;
+    PV.menuEnd = j;
+    var box = $('plMenu');
+    box.innerHTML = (PV.menuCaption ? '<p class="pl-cap">' + esc(pvClean(PV.menuCaption)) + '</p>' : '') +
+      choices.map(function (c, i) {
+        return '<button type="button" data-choice="' + i + '"><b>' + (i + 1) + '</b>' + esc(c.text) + '</button>';
+      }).join('');
+    box.hidden = false;
+    $('plText').textContent = '';
+    $('plName').textContent = '';
+    $('plDim').classList.add('on');
+    $('plHint').textContent = '选择一项继续 · Esc 退出';
+    PV.awaiting = 'menu';
+    PV.choices = choices;
+  }
+
+  function pvRun() {
+    var guard = 0;
+    while (guard++ < 4000) {
+      if (PV.pc >= PV.script.lines.length) { pvEnd(); return; }
+      var line = PV.script.lines[PV.pc];
+      if (pvBlank(line)) { PV.pc++; continue; }
+
+      var ind = pvIndent(line);
+      var t = line.trim();
+
+      /* 选项块结束：缩进退回到选项层之前 → 跳到整个 menu 之后 */
+      /* 缩进回落到选项那一层（或更浅）就是选项块结束 —— 必须用 <=，
+         否则会掉进下一个选项的标题行（那行长得像台词）。 */
+      if (PV.blockIndent != null && ind <= PV.blockIndent) {
+        PV.pc = PV.menuEnd;
+        PV.blockIndent = null;
+        continue;
+      }
+
+      if (/^label\s+/.test(t)) { PV.pc++; continue; }
+
+      var mJump = /^jump\s+([\w.]+)/.exec(t);
+      if (mJump) {
+        if (!(mJump[1] in PV.script.labels)) { pvEnd('jump 到不存在的 label：' + mJump[1]); return; }
+        PV.blockIndent = null;          /* 已经离开选项块 */
+        PV.pc = PV.script.labels[mJump[1]];
+        continue;
+      }
+
+      var mCall = /^call\s+([\w.]+)/.exec(t);
+      if (mCall) {
+        if (!(mCall[1] in PV.script.labels)) { pvEnd('call 到不存在的 label：' + mCall[1]); return; }
+        PV.stack.push(PV.pc + 1);
+        PV.blockIndent = null;
+        PV.pc = PV.script.labels[mCall[1]];
+        continue;
+      }
+
+      if (/^return\b/.test(t)) {
+        PV.blockIndent = null;
+        if (PV.stack.length) { PV.pc = PV.stack.pop(); continue; }
+        pvEnd();
+        return;
+      }
+
+      if (/^menu\s*:/.test(t)) { pvMenu(PV.pc, ind); return; }
+
+      /* 条件分支：按 default / $ 记录的变量真假来走 */
+      if (/^if\s+/.test(t)) {
+        var cond = t.replace(/^if\s+/, '').replace(/:\s*$/, '');
+        if (pvEval(cond, PV.vars)) { PV.pc++; continue; }
+        /* 条件为假：往下找同级的 else / elif；没有就停在「块结束」那一行。
+           块结束 = 第一条缩进 <= if 的非空行（含同级语句与更外层的 label）。 */
+        var kk = PV.pc + 1;
+        var elseAt = -1;
+        var blockEnd = PV.script.lines.length;
+        while (kk < PV.script.lines.length) {
+          var lk = PV.script.lines[kk];
+          if (pvBlank(lk)) { kk++; continue; }
+          var lind = pvIndent(lk);
+          if (lind <= ind) {
+            blockEnd = kk;
+            if (lind === ind && /^(else|elif)\b/.test(lk.trim())) elseAt = kk;
+            break;
+          }
+          kk++;
+        }
+        PV.pc = elseAt >= 0 ? elseAt + 1 : blockEnd;
+        continue;
+      }
+      if (/^(else|elif)\b/.test(t)) {
+        /* 走到 else 行说明刚才的 if 已执行过，跳过这个块 */
+        var k = PV.pc + 1;
+        while (k < PV.script.lines.length) {
+          var l2 = PV.script.lines[k];
+          if (!pvBlank(l2) && pvIndent(l2) <= ind) break;
+          k++;
+        }
+        PV.pc = k;
+        continue;
+      }
+
+      var mScene = /^scene\s+(.+?)(\s+at\s.*|\s+with\s.*|\s+as\s.*)?$/.exec(t);
+      if (mScene) { PV.images = [mScene[1].trim()]; pvSetBg(); PV.pc++; continue; }
+
+      var mShow = /^show\s+(.+?)(\s+at\s.*|\s+with\s.*|\s+as\s.*|\s+behind\s.*|\s+onlayer\s.*)?$/.exec(t);
+      if (mShow) {
+        var nm = mShow[1].trim();
+        if (PV.images.indexOf(nm) < 0) PV.images.push(nm);
+        pvSetBg(); PV.pc++; continue;
+      }
+
+      var mHide = /^hide\s+(.+)$/.exec(t);
+      if (mHide) {
+        var h = mHide[1].trim();
+        PV.images = PV.images.filter(function (x) { return x !== h; });
+        pvSetBg(); PV.pc++; continue;
+      }
+
+      /* $ 开头的 Python 行：只认简单赋值，用来驱动 if 分支 */
+      if (/^\$/.test(t)) {
+        var mAssign = /^\$\s*(\w+)\s*=\s*(.+?)\s*$/.exec(t);
+        if (mAssign) {
+          var val = pvValue(mAssign[2]);
+          if (val !== undefined) PV.vars[mAssign[1]] = val;
+        }
+        PV.pc++; continue;
+      }
+
+      /* 跳过其余无输出语句 */
+      if (/^(with|pause|play|stop|queue|voice|window|nvl|python|init|define|default|image|transform|style|screen|""")/.test(t)) {
+        PV.pc++; continue;
+      }
+
+      /* 台词：可选说话人 + 引号 */
+      var mSay = /^(?:([A-Za-z_][\w.]*)\s*)?"((?:[^"\\]|\\.)*)"/.exec(t);
+      if (mSay) {
+        pvSay(mSay[1] || '', mSay[2]);
+        return;
+      }
+      var mBare = /^"((?:[^"\\]|\\.)*)"/.exec(t);
+      if (mBare) { pvSay('', mBare[1]); return; }
+
+      /* 其余不认识的行直接跳过，别卡住 */
+      PV.pc++;
+    }
+    pvEnd('脚本过长，预览已停止');
+  }
+
+  /* 1280×720 的画布等比缩到窗口内（留出底部工具条 40px） */
+  function fitFrame() {
+    var f = $('plFrame');
+    if (!f) return;
+    var vw = window.innerWidth || 1280;
+    var vh = (window.innerHeight || 720) - 40;
+    var k = Math.min(vw / 1280, vh / 720, 1.6);
+    f.style.transform = 'scale(' + k.toFixed(4) + ')';
+    f.style.marginBottom = (720 * k - 720) + 'px';
+  }
+  window.addEventListener('resize', fitFrame);
+
+  function startPreview(textOverride) {
+    var src = typeof textOverride === 'string' ? textOverride : current().text;
+    var script = pvBuild(src);
+    if (!Object.keys(script.labels).length) {
+      PV = null;
+      $('player').hidden = true;
+      toast('这个文件里没有 label，预览需要至少一个入口 label（通常叫 start）。');
+      return;
+    }
+    if (!script.labels.start) {
+      var first = Object.keys(script.labels)[0];
+      toast('没有 label start，从第一个 label「' + first + '」开始预览。');
+    }
+    PV = {
+      script: script,
+      pc: script.labels.start != null ? script.labels.start : script.labels[Object.keys(script.labels)[0]],
+      stack: [], images: [], awaiting: null, blockIndent: null, menuEnd: 0, choices: [],
+      vars: Object.assign(Object.create(null), script.vars)
+    };
+    $('player').hidden = false;
+    fitFrame();
+    pvSetBg();
+    pvRun();
+    $('plBox').focus();
+  }
+
+  function stopPreview() {
+    $('player').hidden = true;
+    PV = null;
+    renderLauncher();
+  }
+
+  function pvAdvance() {
+    if (!PV) return;
+    if (PV.awaiting === 'menu') return;
+    if (PV.awaiting === 'end') { stopPreview(); return; }
+    if (PV.awaiting === 'say') { PV.pc++; PV.awaiting = null; pvRun(); }
+  }
+
+  $('plBox').addEventListener('click', pvAdvance);
+  $('plClose').addEventListener('click', stopPreview);
+  $('plMenu').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-choice]') : null;
+    if (!b || !PV) return;
+    var i = parseInt(b.getAttribute('data-choice'), 10) || 0;
+    var c = PV.choices[i];
+    if (!c) return;
+    PV.blockIndent = pvIndent(PV.script.lines[c.at - 1]);
+    PV.pc = c.at;
+    PV.awaiting = null;
+    $('plMenu').hidden = true;
+    pvRun();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!PV) return;
+    if (e.key === 'Escape') { stopPreview(); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (PV.awaiting === 'menu') {
+        var first = $('plMenu').querySelector('button[data-choice]');
+        if (first) first.click();
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      pvAdvance();
+      return;
+    }
+    if (/^[1-9]$/.test(e.key) && PV.awaiting === 'menu') {
+      var btn = $('plMenu').querySelector('button[data-choice="' + (parseInt(e.key, 10) - 1) + '"]');
+      if (btn) btn.click();
+    }
+  });
+
+  /* 诊断入口 */
+  var BUILD = '2026-12-05 · the-question';
+  document.documentElement.setAttribute('data-rpy-build', BUILD);
+  try { console.info('[rpy] build ' + BUILD); } catch (e) {}
+
+  window.__rpy = {
+    build: BUILD,
+    reseed: function () { files = []; load(); renderLauncher(); return files.length; },
+    analyze: analyze, outline: outline, highlightAll: highlightAll,
+    extractDialogue: extractDialogue,
+    getFiles: function () { return files.slice(); },
+    openEditor: openEditor, showLauncher: showLauncher, runAction: runAction,
+    openSettings: openSettings,
+    switchProject: switchProject,
+    newProject: newProject,
+    getProjects: function () {
+      return PROJECTS.map(function (p) { return { name: p.name, files: p.files.map(function (f) { return f.name; }), dirs: p.dirs }; });
+    },
+    getActiveProject: function () { return curProject().name; },
+    setSection: function (k) { SET_SEC = k; renderSettings(); },
+    getSection: function () { return SET_SEC; },
+    getSettings: function () { return Object.assign({}, SET); },
+    setSetting: function (k, v) { SET[k] = v; saveSettings(); renderSettings(); },
+    startPreview: startPreview, stopPreview: stopPreview,
+    pvStep: function () { pvAdvance(); },
+    pvState: function () {
+      return PV ? { pc: PV.pc, awaiting: PV.awaiting, images: PV.images.slice(),
+        text: $('plText').textContent, name: $('plName').textContent } : null;
+    },
+    version: 4
+  };
+})();
+</script>
+</body>
+</html>
